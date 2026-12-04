@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Main Gear Alignment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a shop instrument: exact, calm, legible at arm's length
+   IDEA: the readout console of an alignment rig
+   PICTURE: the live camera view with tracked targets, plus a top-view toe glyph
+   COLOUR and TYPE: cobalt title strip, white/black, pale cobalt zones; Space Grotesk + Inter
+   LAYOUT: strip, camera view, two wheel panels with total toe, recorded positions, settings */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0b0f,#e8ebf5);--mut:light-dark(#545a6a,#9aa3b8);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#cfd6ea,#2a3452);--co:#1240e0;--acc:light-dark(#1240e0,#8aa5ff);--ok:light-dark(#0a7a3e,#4fd08a);--bad:light-dark(#c2261b,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,system-ui,sans-serif}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.strip{background:var(--co);color:#fff;padding:12px max(4vw,14px);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between}
+.strip h1{margin:0;font-size:22px;font-weight:600;line-height:1.1}
+.strip p{margin:0;font-size:14px;opacity:.88}
+</style>
+<header class="strip"><h1>Main gear alignment</h1><p>Camera at the tail, looking forward · toe-in and top-out read positive</p></header>
+
+<style>
+.wrap{display:grid;gap:18px;padding:16px max(4vw,14px) 8px;max-width:1400px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
+@media (min-width:980px),(orientation:landscape) and (min-width:640px){.wrap{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}}
+.stage{position:relative;background:#0d0f14;border-radius:6px;display:flex;justify-content:center;align-items:center;min-height:220px;overflow:hidden}
+#cv{display:block;touch-action:manipulation;cursor:crosshair}
+.prompt{position:absolute;left:10px;right:10px;top:10px;margin:0 auto;max-width:520px;background:rgba(10,13,24,.82);color:#fff;border-radius:6px;padding:8px 12px;font-size:15px;text-align:center;pointer-events:none}
+.prompt:empty{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.bar button,.btn{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--zone);border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;font-size:15px}
+.bar .pri{background:var(--co);border-color:var(--co);color:#fff}
+.bar button[aria-pressed=true]{outline:2px solid var(--acc)}
+.msg{margin:8px 0 0;font-size:14px;color:var(--mut);min-height:1.5em}
+</style>
+<main class="wrap">
+<section aria-label="Camera">
+  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt">Choose a source below</p></div>
+  <div class="bar">
+    <button id="bCam" class="pri">Live camera</button>
+    <label class="btn">Photo or video<input type="file" id="fileIn" accept="image/*,video/*" hidden></label>
+    <button id="bDemo">Demo</button>
+    <button id="bAssign">Assign targets</button>
+    <button id="bPause" aria-pressed="false">Freeze</button>
+  </div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</section>
+
+<style>
+.wheels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.wheel{background:var(--zone);border-radius:6px;padding:12px 14px}
+.wheel h2{margin:0 0 2px;font-size:15px;font-weight:600;color:var(--mut)}
+.num{font-size:clamp(32px,5vw,46px);font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dir{display:block;font-size:14px;font-weight:600}
+.off{font-size:13px;color:var(--mut);white-space:nowrap}
+.wheel dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:10px 0 0;font-size:14px}
+.wheel dt{color:var(--mut)}.wheel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.total{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.total b{font-family:"Space Grotesk",Inter,sans-serif;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.total span{display:block;font-size:13px;color:var(--mut)}
+#glyph{width:120px;height:96px}
+.status{font-size:13px;color:var(--mut);margin:10px 0 0}
+.status b{color:var(--bad);font-weight:600}
+.rec{margin-top:16px}
+.rec h2{font-size:17px;margin:0 0 6px}
+.rec .bar{margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tfoot td{font-weight:600;border-bottom:0}
+.empty{font-size:14px;color:var(--mut);margin:4px 0}
+</style>
+<section aria-label="Readout">
+  <div class="wheels">
+    <div class="wheel" id="wL"><h2>Left main</h2><div class="num" data-f="toe">—</div><span class="dir" data-f="dir">toe</span><span class="off" data-f="off"></span>
+      <dl><dt>Camber, top</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
+    <div class="wheel" id="wR"><h2>Right main</h2><div class="num" data-f="toe">—</div><span class="dir" data-f="dir">toe</span><span class="off" data-f="off"></span>
+      <dl><dt>Camber, top</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
+  </div>
+  <div class="total"><div><b id="tT">—</b><span>total toe (left + right), averaged over <i id="nAvg">0</i> frames</span></div>
+    <svg id="glyph" viewBox="0 0 120 96" role="img" aria-label="Top view of main wheels, toe exaggerated 40 times"></svg></div>
+  <p class="status" id="status"></p>
+  <div class="rec">
+    <h2>Rolled positions</h2>
+    <div class="bar"><button id="bRec">Record position</button><button id="bCopy">Copy CSV</button><button id="bClr">Clear</button></div>
+    <div id="recs"><p class="empty">Record a reading, roll the airplane a quarter turn of the wheels, record again. Three or four positions average out rotor runout.</p></div>
+  </div>
+</section>
+</main>
+
+<style>
+.more{max-width:1400px;margin:0 auto;padding:0 max(4vw,14px) 40px;display:grid;gap:10px}
+details{border:1px solid var(--line);border-radius:6px;padding:0 14px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:4px 0 16px}
+.form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.form input,.form select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.cal{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.cal button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--zone);border-radius:6px;cursor:pointer}
+.help{padding:0 0 14px;font-size:15px;max-width:75ch}
+.help li{margin:4px 0}
+</style>
+<div class="more">
+<details id="setD"><summary>Settings</summary>
+  <div class="form">
+    <label>Left L: corner to top target (mm)<input type="number" step="0.1" id="s_hL"></label>
+    <label>Left L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lL"></label>
+    <label>Right L: corner to top target (mm)<input type="number" step="0.1" id="s_hR"></label>
+    <label>Right L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lR"></label>
+    <label>Long leg points<select id="s_leg"><option value="fwd">Forward (away from camera)</option><option value="aft">Aft (toward camera)</option></select></label>
+    <label>Camera horizontal field of view (°)<input type="number" step="0.01" id="s_fov"></label>
+    <label>Vertical reference<select id="s_up"><option value="camera">Camera levelled side to side</option><option value="legs">Average of the two L verticals</option></select></label>
+    <label>Frames to average<input type="number" min="1" max="600" id="s_avg"></label>
+    <label>Show toe as offset over (in)<input type="number" step="0.1" id="s_base"></label>
+    <div class="cal"><label style="flex:1">Taped distance, camera to left corner target (mm)<input type="number" id="calD"></label><button id="bCal">Set field of view</button></div>
+  </div>
+</details>
+<details><summary>Setup notes</summary>
+  <ol class="help">
+    <li>Mount the phone on the centreline behind the tail, level side to side, landscape, both L's and the nose dot in frame.</li>
+    <li>Targets: solid black circles about 50 mm across on white tabs at least 90 mm square, each tab facing the camera. A circle lying flat in the wheel plane is seen almost edge-on and will track badly.</li>
+    <li>Seat each L on the rotor face or wheel flange: one leg vertical, one leg fore-aft, as long as you can make it. The long leg sets toe precision.</li>
+    <li>Tap <em>Assign targets</em>, then tap each target in the order shown. Tracking then follows them frame to frame.</li>
+    <li>Calibrate the lens before trusting any toe number. Toe moves about 0.12° for every 1% error in the lens's field of view, so tape the distance from the phone's lens to the left corner target as exactly as you can (a few mm), enter it in Settings and press the button. Redo it if you change phone, resolution, zoom or photo/video mode.</li>
+    <li>Use the 1× main lens, no zoom, and turn off video stabilisation if your phone lets you: stabilisation crops and shifts the frame, which changes the field of view.</li>
+    <li>Set the camera as far behind the mains as the hangar allows: the further back, the less a lens error affects toe.</li>
+    <li>Before trusting it, slip a feeler gauge behind one end of a long leg. 1 mm over 600 mm should read about 0.1° change.</li>
+    <li>Gear loaded per the service manual, wheels on slip plates. Readings support an AME's sign-off; they don't replace the manual's procedure or tolerances.</li>
+  </ol>
+</details>
+</div>
+
+<script id="core">
+const Core=(()=>{
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
+dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+len=a=>Math.hypot(a[0],a[1],a[2]),unit=a=>mul(a,1/len(a)),D=180/Math.PI;
+const ray=(p,c)=>unit([(p[0]-c.cx)/c.f,(p[1]-c.cy)/c.f,1]);
+const det3=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+function solve3(A,b){const d=det3(A);if(!isFinite(d)||Math.abs(d)<1e-30)return null;const r=[];for(let c=0;c<3;c++)r.push(det3(A.map((row,i)=>row.map((v,j)=>j===c?b[i]:v)))/d);return r}
+// Distances along the three rays so that |CV|=h, |CF|=l and CV is square to CF.
+function solveL(rC,rV,rF,h,l,away){
+  const sC0=h/Math.max(Math.acos(Math.min(1,dot(rC,rV))),1e-9),b=dot(rF,rC),disc=sC0*sC0*(b*b-1)+l*l;
+  if(disc<=0)return null;
+  let x=[sC0,sC0,sC0*b+(away?1:-1)*Math.sqrt(disc)];
+  for(let it=0;it<40;it++){
+    const C=mul(rC,x[0]),a=sub(mul(rV,x[1]),C),c=sub(mul(rF,x[2]),C);
+    const f=[dot(a,a)-h*h,dot(c,c)-l*l,dot(a,c)];
+    const J=[[-2*dot(a,rC),2*dot(a,rV),0],[-2*dot(c,rC),0,2*dot(c,rF)],[-dot(rC,c)-dot(a,rC),dot(rV,c),dot(a,rF)]];
+    const dx=solve3(J,f.map(v=>-v));if(!dx)return null;
+    x=x.map((v,i)=>v+dx[i]);if(Math.hypot(...dx)<1e-9*x[0])break;
+  }
+  if(!(x[0]>0&&x[1]>0&&x[2]>0))return null;
+  return{C:mul(rC,x[0]),V:mul(rV,x[1]),F:mul(rF,x[2])};
+}
+function measure(px,cam,o){
+  const r={};for(const k in px)r[k]=ray(px[k],cam);
+  const away=o.leg!=='aft',L=solveL(r.LC,r.LV,r.LF,o.hL,o.lL,away),R=solveL(r.RC,r.RV,r.RF,o.hR,o.lR,away);
+  if(!L||!R)return null;
+  const camUp=[0,-1,0],fix=(v,ref)=>dot(v,ref)<0?mul(v,-1):v;
+  const vL=fix(unit(sub(L.V,L.C)),camUp),vR=fix(unit(sub(R.V,R.C)),camUp);
+  const dL=fix(unit(sub(L.F,L.C)),r.N),dR=fix(unit(sub(R.F,R.C)),r.N);
+  const up=o.up==='legs'?unit(add(vL,vR)):camUp;
+  const fwd=unit(sub(r.N,mul(up,dot(r.N,up)))),right=unit(cross(fwd,up));
+  const yaw=d=>Math.atan2(dot(d,right),dot(d,fwd))*D,tilt=v=>Math.atan2(dot(v,right),dot(v,up))*D;
+  return{toeL:yaw(dL),toeR:-yaw(dR),camL:-tilt(vL),camR:tilt(vR),rngL:len(L.C)/1000,rngR:len(R.C)/1000};
+}
+// Image side. get(x0,y0,w,h) returns a Float32Array of grey levels.
+function grab(get,x,y,hw,W,H){const x0=Math.max(0,Math.round(x)-hw),y0=Math.max(0,Math.round(y)-hw),x1=Math.min(W,Math.round(x)+hw+1),y1=Math.min(H,Math.round(y)+hw+1),w=x1-x0,h=y1-y0;
+  if(w<8||h<8)return null;const g=get(x0,y0,w,h);let mn=255,mx=0;for(const v of g){if(v<mn)mn=v;if(v>mx)mx=v}return{g,w,h,x0,y0,mn,mx}}
+function flood(W,seed,T,vis){const{g,w,h}=W,st=[seed],px=[];vis[seed]=1;let a=w,b=h,c=0,d=0,touch=false;
+  while(st.length){const i=st.pop();px.push(i);const x=i%w,y=(i/w)|0;if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y;
+    if(x===0||y===0||x===w-1||y===h-1)touch=true;
+    for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(j>=0&&!vis[j]&&g[j]<T){vis[j]=1;st.push(j)}}
+  return{px,n:px.length,bw:c-a+1,bh:d-b+1,touch}}
+function centroid(W,blob){const{g,w,h,x0,y0,mn,mx}=W;let sx=0,sy=0;for(const i of blob.px){sx+=i%w;sy+=(i/w)|0}
+  const cx=sx/blob.n,cy=sy/blob.n,r=Math.sqrt(blob.n/Math.PI),R=r+2.5,span=mx-mn;let sw=0;sx=0;sy=0;
+  for(let y=Math.max(0,Math.floor(cy-R));y<=Math.min(h-1,Math.ceil(cy+R));y++)for(let x=Math.max(0,Math.floor(cx-R));x<=Math.min(w-1,Math.ceil(cx+R));x++){
+    if((x-cx)**2+(y-cy)**2>R*R)continue;let t=((mx-g[y*w+x])/span-0.2)/0.6;if(t<=0)continue;if(t>1)t=1;sw+=t;sx+=t*x;sy+=t*y}
+  return{x:x0+sx/sw+0.5,y:y0+sy/sw+0.5,r}}
+function refine(get,x,y,r,Wd,Ht){const W=grab(get,x,y,Math.max(12,Math.round(r*1.8+6)),Wd,Ht);if(!W||W.mx-W.mn<25)return null;
+  const T=(W.mn+W.mx)/2,cx=x-W.x0,cy=y-W.y0;let best=-1,bd=1e18;
+  for(let i=0;i<W.g.length;i++)if(W.g[i]<T){const dd=(i%W.w+.5-cx)**2+(((i/W.w)|0)+.5-cy)**2;if(dd<bd){bd=dd;best=i}}
+  if(best<0)return null;const b=flood(W,best,T,new Uint8Array(W.g.length));
+  if(b.n<6||b.touch||Math.min(b.bw,b.bh)/Math.max(b.bw,b.bh)<0.5)return null;return centroid(W,b)}
+function findBlob(get,x,y,hw,Wd,Ht){const W=grab(get,x,y,hw,Wd,Ht);if(!W||W.mx-W.mn<25)return null;let best=null,bs=1e9;
+  for(const fr of[0.35,0.5,0.65]){const T=W.mn+fr*(W.mx-W.mn),vis=new Uint8Array(W.g.length);
+    for(let i=0;i<W.g.length;i++){if(vis[i]||W.g[i]>=T)continue;const b=flood(W,i,T,vis);if(b.n<12||b.touch)continue;
+      const asp=Math.min(b.bw,b.bh)/Math.max(b.bw,b.bh),fill=b.n/(b.bw*b.bh);if(asp<0.6||fill<0.6||fill>0.95)continue;
+      const c=centroid(W,b),s=Math.abs(fill-0.785)*2+(1-asp)+Math.hypot(c.x-x,c.y-y)/hw;if(s<bs){bs=s;best=c}}}
+  return best&&(refine(get,best.x,best.y,best.r,Wd,Ht)||best)}
+return{measure,refine,findBlob,solveL,ray,add,mul,sub,unit};
+})();
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d',{willReadFrequently:true});
+const KEYS=['N','LC','LV','LF','RC','RV','RF'];
+const NAMES={N:'the nose centreline dot',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
+const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'camera',avg:60,base:12};
+const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('gearAlignCfg',JSON.stringify(cfg))}catch(e){}};
+const DEMO={W:3840,H:2160,fov:68,h:300,l:600,truth:{toeL:-0.15,toeR:-0.10,camL:0.60,camR:0.90}};
+DEMO.f=(DEMO.W/2)/Math.tan(DEMO.fov*Math.PI/360);
+let src=null,tracks={},assignIdx=-1,paused=false,dirty=false,buf=[],recs=[],frames=0,last=performance.now();
+const msg=t=>{$('msg').textContent=t};
+const get=(x0,y0,w,h)=>{const d=ctx.getImageData(x0,y0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];return g};
+
+function stop(){if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.el&&src.el.pause)src.el.pause();src=null}
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};cv.width=W;cv.height=H;tracks={};buf=[];assignIdx=-1;paused=false;$('bPause').setAttribute('aria-pressed','false');dirty=true;fit();prompt()}
+function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;cv.style.width=w+'px';cv.style.height=(w*H/W)+'px'}
+addEventListener('resize',fit);
+function prompt(){let t='';if(!src)t='Choose a source below';else if(assignIdx>=0)t=`Tap ${NAMES[KEYS[assignIdx]]} (${assignIdx+1} of 7)`;else if(KEYS.some(k=>!tracks[k]))t='Tap “Assign targets” to pick the seven targets';$('prompt').textContent=t}
+
+$('bCam').onclick=async()=>{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('This browser offers no camera here. Use Photo or video, or open the hosted copy over https.');return}
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}});
+    stop();const v=document.createElement('video');v.playsInline=true;v.muted=true;v.srcObject=st;await v.play();
+    setSrc('cam',v,v.videoWidth,v.videoHeight,{stream:st});msg(`Live camera ${v.videoWidth}×${v.videoHeight}. Lock focus if your phone allows it.`)}
+  catch(e){msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}};
+$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;stop();const url=URL.createObjectURL(f);
+  if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url});msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
+  else{const im=new Image();im.onload=()=>{setSrc('image',im,im.naturalWidth,im.naturalHeight,{url});msg(`Photo ${im.naturalWidth}×${im.naturalHeight}. Set the field of view for photo mode in Settings.`)};im.src=url}
+  e.target.value=''};
+$('bDemo').onclick=()=>{stop();setSrc('demo',null,DEMO.W,DEMO.H,{});const P=demoPts();
+  for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*25/P[k][2],ok:true}}prompt();
+  const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°. Uses its own exact lens and 300/600 mm L's.`)};
+$('bAssign').onclick=()=>{if(!src){msg('Choose a source first.');return}assignIdx=0;tracks={};buf=[];if(src.kind==='cam'||src.kind==='video'){paused=true;$('bPause').setAttribute('aria-pressed','true')}prompt();msg('Frame frozen while you tap. It resumes after the seventh target.')};
+$('bPause').onclick=()=>{paused=!paused;$('bPause').setAttribute('aria-pressed',String(paused));if(src&&src.el&&src.kind==='video')paused?src.el.pause():src.el.play()};
+
+cv.addEventListener('pointerdown',e=>{if(!src||assignIdx<0)return;const b=cv.getBoundingClientRect(),s=src.W/b.width;
+  const x=(e.clientX-b.left)*s,y=(e.clientY-b.top)*s;drawFrame();
+  const t=Core.findBlob(get,x,y,Math.max(40,Math.round(40*s)),src.W,src.H);
+  if(!t){msg('No round dark target found there. Tap closer to it.');dirty=true;return}
+  tracks[KEYS[assignIdx]]={...t,ok:true};assignIdx++;
+  if(assignIdx>=KEYS.length){assignIdx=-1;buf=[];paused=false;$('bPause').setAttribute('aria-pressed','false');msg('All seven targets assigned. Tracking.')}
+  dirty=true;prompt()});
+
+// Demo scene: camera at origin, x right, y down, z forward, millimetres.
+function demoPts(){const T=DEMO.truth,rd=Math.PI/180,P={N:[0,650,7600]};
+  for(const s of['L','R']){const k=s==='L'?-1:1,toe=T['toe'+s]*rd,cam=T['cam'+s]*rd,C=[k*1150,850,4600];
+    const d=[-k*Math.sin(toe),0,Math.cos(toe)],v=[k*Math.sin(cam),-Math.cos(cam),0];
+    P[s+'C']=C;P[s+'V']=Core.add(C,Core.mul(v,DEMO.h));P[s+'F']=Core.add(C,Core.mul(d,DEMO.l))}return P}
+const proj=p=>[DEMO.W/2+DEMO.f*p[0]/p[2],DEMO.H/2+DEMO.f*p[1]/p[2]];
+function renderDemo(){const{W,H}=DEMO,P=demoPts(),j=()=>(Math.random()-.5)*.3,jx=j(),jy=j();
+  ctx.fillStyle='#9ea3aa';ctx.fillRect(0,0,W,H/2);ctx.fillStyle='#71767d';ctx.fillRect(0,H/2,W,H/2);
+  for(const k of[-1,1]){ctx.fillStyle='#1c1d20';ctx.beginPath();[[4250,520],[4950,520],[4950,1100],[4250,1100]].forEach(([z,y],i)=>{const p=proj([k*1240,y,z]);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])});ctx.fill()}
+  ctx.strokeStyle='#bfc3c9';ctx.lineCap='round';
+  for(const s of['L','R']){ctx.lineWidth=DEMO.f*25/4600;for(const e of['V','F']){const a=proj(P[s+'C']),b=proj(P[s+e]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}}
+  const n=proj(P.N);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(n[0],0);ctx.lineTo(n[0],n[1]);ctx.stroke();
+  const order=Object.keys(P).sort((a,b)=>P[b][2]-P[a][2]);
+  for(const k of order){const p=proj(P[k]),z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
+    ctx.fillStyle='#f4f4f2';ctx.fillRect(x-t,y-t,2*t,2*t);ctx.fillStyle='#111';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}}
+
+function drawFrame(){if(src.kind==='demo')renderDemo();else ctx.drawImage(src.el,0,0,src.W,src.H)}
+function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};return{f:(src.W/2)/Math.tan(cfg.fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
+function optsFor(){return src.kind==='demo'?{...cfg,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
+
+function loop(){requestAnimationFrame(loop);if(!src)return;
+  const live=src.kind==='cam'||src.kind==='video'||src.kind==='demo';
+  if(live?(paused&&!dirty):!dirty)return;
+  drawFrame();dirty=false;frames++;
+  if(assignIdx<0)for(const k of KEYS){const t=tracks[k];if(!t)continue;const r=Core.refine(get,t.x,t.y,t.r,src.W,src.H);if(r)Object.assign(t,r,{ok:true});else t.ok=false}
+  let m=null;if(assignIdx<0&&KEYS.every(k=>tracks[k]&&tracks[k].ok)){const px={};for(const k of KEYS)px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),optsFor())}
+  if(m){if(src.kind==='image')buf=[m];else{buf.push(m);while(buf.length>cfg.avg)buf.shift()}}
+  overlay();readout();
+  const now=performance.now();if(now-last>1000){last=now;frames=0}}
+
+function overlay(){const lw=Math.max(2,src.W/640);ctx.lineWidth=lw;ctx.font=`600 ${Math.round(lw*9)}px Inter,system-ui,sans-serif`;
+  const T=tracks;if(T.N){ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#ffe600';ctx.beginPath();ctx.moveTo(src.W/2,src.H);ctx.lineTo(T.N.x,T.N.y);ctx.stroke();ctx.setLineDash([])}
+  ctx.strokeStyle='#7d9bff';for(const s of['L','R'])for(const e of['V','F']){const a=T[s+'C'],b=T[s+e];if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+  for(const k of KEYS){const t=T[k];if(!t)continue;ctx.strokeStyle=t.ok?'#3ee07f':'#ff4d40';ctx.beginPath();ctx.arc(t.x,t.y,t.r+lw*3,0,7);ctx.stroke();
+    ctx.fillStyle='rgba(0,0,0,.65)';const tw=ctx.measureText(k).width;ctx.fillRect(t.x+t.r+lw*4,t.y-lw*6,tw+lw*4,lw*11);ctx.fillStyle='#fff';ctx.fillText(k,t.x+t.r+lw*6,t.y+lw*3)}}
+
+const fmt=(v,d=2)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
+function stats(k){const a=buf.map(m=>m[k]),n=a.length,mean=a.reduce((s,v)=>s+v,0)/n,sd=n>1?Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/(n-1)):NaN;return{mean,sd}}
+function avgNow(){if(!buf.length)return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR'])o[k]=stats(k);return o}
+function readout(){const a=avgNow();$('nAvg').textContent=buf.length;
+  for(const s of['L','R']){const w=$('w'+s),f=n=>w.querySelector(`[data-f=${n}]`);
+    if(!a){for(const n of['toe','cam','rng','sig'])f(n).textContent='—';f('dir').textContent='toe';f('off').textContent='';continue}
+    const toe=a['toe'+s].mean,cam=a['cam'+s].mean;f('toe').textContent=fmt(toe)+'°';
+    f('dir').textContent=Math.abs(toe)<0.005?'neutral':toe>0?'toe-in':'toe-out';f('dir').style.color=toe<-0.005?'var(--bad)':'var(--ink)';
+    f('off').textContent=`${fmt(cfg.base*Math.tan(toe*Math.PI/180),3)} in over ${cfg.base} in`;
+    f('cam').textContent=`${fmt(cam)}° ${cam>=0?'out':'in'}${cfg.up==='legs'&&src.kind!=='demo'?' (avg)':''}`;
+    f('rng').textContent=a['rng'+s].mean.toFixed(2)+' m';f('sig').textContent=isNaN(a['toe'+s].sd)?'—':'±'+a['toe'+s].sd.toFixed(3)+'°'}
+  $('tT').textContent=a?fmt(a.toeL.mean+a.toeR.mean)+'°':'—';glyph(a);
+  const lost=src?KEYS.filter(k=>tracks[k]&&!tracks[k].ok):[];
+  const cal=src&&src.kind!=='demo'&&cfg.calKey!==calKey()?` <b>Lens not calibrated for ${calKey()}</b>: toe can be off by tenths of a degree until you do (Settings).`:'';
+  $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:KEYS.every(k=>tracks[k])?'All seven targets tracked.':'')+cal}
+function glyph(a){const X=40,tl=a?a.toeL.mean*X:0,tr=a?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--acc)"/></g>`;
+  $('glyph').innerHTML=`<line x1="60" y1="4" x2="60" y2="92" stroke="var(--mut)" stroke-dasharray="4 4"/>${wh(22,tl)}${wh(98,-tr)}<text x="60" y="94" font-size="9" text-anchor="middle" fill="var(--mut)">×${X}</text>`}
+
+function recTable(){if(!recs.length){$('recs').innerHTML='<p class="empty">Record a reading, roll the airplane so the wheels turn a quarter, record again. Three or four positions average out rotor runout.</p>';return}
+  const row=(n,r)=>`<tr><td>${n}</td><td>${fmt(r.toeL)}</td><td>${fmt(r.toeR)}</td><td>${fmt(r.toeL+r.toeR)}</td><td>${fmt(r.camL)}</td><td>${fmt(r.camR)}</td></tr>`;
+  const av={};for(const k of['toeL','toeR','camL','camR'])av[k]=recs.reduce((s,r)=>s+r[k],0)/recs.length;
+  $('recs').innerHTML=`<div class="scroll"><table><thead><tr><th>Pos.</th><th>Toe L°</th><th>Toe R°</th><th>Total°</th><th>Camber L°</th><th>Camber R°</th></tr></thead><tbody>${recs.map((r,i)=>row(i+1,r)).join('')}</tbody><tfoot>${row('Average',av)}</tfoot></table></div>`}
+$('bRec').onclick=()=>{const a=avgNow();if(!a){msg('Nothing to record yet: all seven targets must be tracked.');return}recs.push({toeL:a.toeL.mean,toeR:a.toeR.mean,camL:a.camL.mean,camR:a.camR.mean});recTable();msg(`Position ${recs.length} recorded from ${buf.length} frames.`)};
+$('bClr').onclick=()=>{recs=[];recTable()};
+$('bCopy').onclick=async()=>{if(!recs.length){msg('No positions recorded.');return}const csv='position,toe_left_deg,toe_right_deg,total_toe_deg,camber_left_deg,camber_right_deg\n'+recs.map((r,i)=>[i+1,r.toeL,r.toeR,r.toeL+r.toeR,r.camL,r.camR].map((v,j)=>j?v.toFixed(3):v).join(',')).join('\n');
+  try{await navigator.clipboard.writeText(csv);msg('CSV copied.')}catch(e){msg('Copy was blocked by the browser.')}};
+
+const F=['hL','lL','hR','lR','leg','fov','up','avg','base'];
+for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{const v=el.tagName==='SELECT'?el.value:parseFloat(el.value);if(el.tagName!=='SELECT'&&!(v>0)){el.value=cfg[k];return}cfg[k]=k==='avg'?Math.round(v):v;save();buf=[];dirty=true}}
+const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
+$('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}
+  if(!src||src.kind==='demo'||!KEYS.every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all seven targets tracked.');return}
+  const px={};for(const k of KEYS)px[k]=[tracks[k].x,tracks[k].y];let f=camP().f;
+  for(let i=0;i<6;i++){const m=Core.measure(px,{f,cx:src.W/2,cy:src.H/2},cfg);if(!m){msg('Could not solve the left L. Check the L dimensions.');return}f*=(d/1000)/m.rngL}
+  cfg.fov=+(2*Math.atan((src.W/2)/f)*180/Math.PI).toFixed(3);cfg.calKey=calKey();$('s_fov').value=cfg.fov;save();buf=[];dirty=true;msg(`Field of view set to ${cfg.fov}° for ${cfg.calKey}.`)};
+
+recTable();fit();readout();requestAnimationFrame(loop);
+}
+</script>
+</body></html>
