@@ -250,7 +250,8 @@ let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
 function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
-function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream()}
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
+  else if(kind!=='remote'&&kind!=='image'){const L=link.get();if(L&&L.role==='phone'&&L.code)setTimeout(()=>share(L.code),0)}}
 // Orientation: follow the camera's frame size as the phone turns, and optionally rotate the picture 90° (for rotation lock).
 function orient(force){if(!src||!src.live)return;const rw=src.live.videoWidth,rh=src.live.videoHeight;if(!rw||!rh)return;const rot=+cfg.rot||0;
   if(!force&&rw===src.rw&&rh===src.rh&&rot===src.rot)return;const was=src.rw!==undefined;src.rw=rw;src.rh=rh;src.rot=rot;
@@ -277,12 +278,12 @@ async function startCam(){
     const s=st.getVideoTracks()[0].getSettings?st.getVideoTracks()[0].getSettings():{};
     msg(`Live camera ${v.videoWidth}×${v.videoHeight}${s.frameRate?' at '+Math.round(s.frameRate)+' fps':''}. Lock focus if your phone allows it.`)}
   catch(e){msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}}
-$('bCam').onclick=()=>{if(RM.role==='laptop')RM.leave();startCam()};
-$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='laptop')RM.leave();stop();const url=URL.createObjectURL(f);
+$('bCam').onclick=()=>{if(RM.role==='laptop'){RM.leave();link.clear()}startCam()};
+$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='laptop'){RM.leave();link.clear()}stop();const url=URL.createObjectURL(f);
   if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url,live:v});watchFrames(v);msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
   else{const im=new Image();im.onload=()=>{setSrc('image',im,im.naturalWidth,im.naturalHeight,{url});msg(`Photo ${im.naturalWidth}×${im.naturalHeight}. Set the field of view for photo mode in Settings.`)};im.src=url}
   e.target.value=''};
-$('bDemo').onclick=()=>{if(RM.role==='laptop')RM.leave();stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
+$('bDemo').onclick=()=>{if(RM.role==='laptop'){RM.leave();link.clear()}stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
   for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*25/P[k][2],ok:true}}prompt();
   const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°. Uses its own exact lens and 300/600 mm L's.`)};
 $('bAssign').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'assign'});return}if(!src){msg('Choose a source first.');return}assignIdx=0;for(const k of AK())delete tracks[k];buf=[];if(src.kind!=='image')setPaused(true);prompt();msg('Frame frozen while you tap. Pinch or use + to zoom in for precise taps. It resumes after the last target.')};
@@ -433,31 +434,46 @@ async function mqConnect(subs,onMsg){if(!await loadMqtt())return null;const id='
 const dec=new TextDecoder();
 function newCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(8));let c='';for(const x of r)c+=A[x%A.length];return c}
 $('bRemote').onclick=()=>{const p=$('rP');p.hidden=!p.hidden;$('bRemote').setAttribute('aria-expanded',String(!p.hidden))};
-$('rStop').onclick=()=>{RM.leave();rmsg('Disconnected.')};
-$('rShare').onclick=async()=>{if(!src||src.kind==='image'){rmsg('Start the live camera (or Demo) on this phone first.');return}
+const LK='gearAlignLink',link={get(){try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}},set(o){try{localStorage.setItem(LK,JSON.stringify(o))}catch(e){}},clear(){try{localStorage.removeItem(LK)}catch(e){}}};
+const pretty=c=>c.slice(0,4)+' '+c.slice(4);
+$('rStop').onclick=()=>{link.clear();RM.leave();rmsg('Disconnected, and the saved code is forgotten.')};
+$('rShare').onclick=()=>share();
+// Phone: share under a code, reusing the saved one so a reloaded laptop finds it again.
+async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rmsg('Start the live camera (or Demo) on this phone first.');return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
-  RM.leave();RM.role='phone';const c=newCode();RM.code=c;
+  RM.leave();RM.role='phone';const c=code||newCode();RM.code=c;link.set({role:'phone',code:c,src:src.kind});$('rCode').textContent=pretty(c);
   RM.mq=await mqConnect([TOP('l2p')],(t,pl)=>{let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();
     if(m.t==='hello'){if(RM.via!=='relay'){RM.via='relay';clearInterval(watchT);rmsg('Laptop connected through the relay (lower-resolution picture; measuring is unaffected).')}pushState(true);return}if(RM.via==='relay')onCmd(m)});
-  RM.timers.push(setInterval(phoneRelayTick,250));RM.peer=new Peer('gearalign-'+c,PCFG);rmsg('Reaching the relay…');
-  RM.peer.on('open',()=>{$('rCode').textContent=c.slice(0,4)+' '+c.slice(4);rmsg('Waiting for the laptop: open the same address there, tap Remote view and enter this code.')});
-  RM.peer.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;watchLink(conn,'laptop');
-    conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';rmsg('Laptop connected directly.');sendStream();pushState(true)});conn.on('data',onCmd);
-    conn.on('close',()=>{if(RM.conn===conn&&RM.via!=='relay'){RM.conn=null;try{RM.call&&RM.call.close()}catch(e){}RM.call=null;rmsg('Laptop disconnected. The code still works to reconnect.')}})});
-  RM.peer.on('disconnected',()=>{try{RM.peer.reconnect()}catch(e){}});
-  RM.peer.on('error',e=>rmsg('Connection problem: '+(e.type||e)))};
-$('rView').onclick=async()=>{const c=$('rIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){rmsg('Enter the 8-character code shown on the phone.');return}
+  if(RM.role!=='phone'||RM.code!==c)return;
+  RM.timers.push(setInterval(phoneRelayTick,250));
+  const mk=()=>{if(RM.role!=='phone'||RM.code!==c)return;try{RM.peer&&RM.peer.destroy()}catch(e){}const pr=new Peer('gearalign-'+c,PCFG);RM.peer=pr;
+    pr.on('open',()=>{if(!RM.linked())rmsg('Sharing. Waiting for the laptop: open the same address there, tap Remote view and enter this code.')});
+    pr.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;watchLink(conn,'laptop');
+      conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';rmsg('Laptop connected directly.');sendStream();pushState(true)});conn.on('data',onCmd);
+      conn.on('close',()=>{if(RM.conn===conn&&RM.via!=='relay'){RM.conn=null;RM.via='';try{RM.call&&RM.call.close()}catch(e){}RM.call=null;rmsg('Laptop disconnected. Still sharing under the same code.')}})});
+    pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}});
+    pr.on('error',e=>{if(e.type==='unavailable-id'){setTimeout(mk,3000);return}if(!RM.linked())rmsg('Connection problem: '+(e.type||e))})};
+  mk();rmsg('Sharing. Waiting for the laptop…')}
+$('rView').onclick=()=>{const c=$('rIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){rmsg('Enter the 8-character code shown on the phone.');return}connectTo(c)};
+// Laptop: connect, remember the code and the route that worked, and keep retrying until the phone is back.
+async function connectTo(c){const saved=link.get(),via=saved&&saved.role==='laptop'&&saved.code===c?saved.via:'';
+  RM.leave();RM.role='laptop';RM.code=c;link.set({role:'laptop',code:c,via});$('rIn').value=pretty(c);
+  if(via==='relay'){startRelayLaptop();return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
-  RM.leave();RM.role='laptop';RM.code=c;rmsg('Reaching the relay…');RM.peer=new Peer(PCFG);
+  if(RM.role!=='laptop'||RM.code!==c)return;
+  const again=ms=>setTimeout(()=>{if(RM.role==='laptop'&&RM.code===c&&!RM.linked()&&RM.via!=='relay')connectTo(c)},ms);
+  rmsg('Reaching the relay…');RM.peer=new Peer(PCFG);
   const relayT=setTimeout(()=>{if(RM.role==='laptop'&&RM.peer&&!RM.peer.open)rmsg('Still waiting for the relay (0.peerjs.com). This laptop may be blocking it: try another browser, or turn off a VPN or ad blocker.')},10000);
   RM.peer.on('open',()=>{clearTimeout(relayT);rmsg('Relay reached. Looking for the phone…');const conn=RM.peer.connect('gearalign-'+c,{serialization:'json',reliable:true});RM.conn=conn;watchLink(conn,'phone');
-    conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';rmsg('Connected to the phone directly.')});conn.on('data',m=>{if(RM.via==='p2p')onState(m)});conn.on('close',()=>{rmsg('Phone disconnected.');readout(RM.state&&RM.state.a,RM.state?RM.state.n:0)})});
+    conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';link.set({role:'laptop',code:c,via:'p2p'});rmsg('Connected to the phone directly.')});
+    conn.on('data',m=>{if(RM.via==='p2p')onState(m)});
+    conn.on('close',()=>{if(RM.via!=='p2p'||RM.conn!==conn)return;RM.via='';rmsg('Phone disconnected. Reconnecting…');readout(RM.state&&RM.state.a,RM.state?RM.state.n:0);again(3000)})});
   RM.peer.on('call',call=>{call.answer();RM.call=call;call.on('stream',st=>{rv.srcObject=st;rv.play().catch(()=>{})})});
-  RM.peer.on('error',e=>rmsg(e.type==='peer-unavailable'?'No phone found with that code. Check it, and that the phone is still sharing.':'Connection problem: '+(e.type||e)))};
+  RM.peer.on('error',e=>{if(e.type==='peer-unavailable'){rmsg('The phone isn’t sharing yet. Retrying every few seconds…');again(5000)}else rmsg('Connection problem: '+(e.type||e))})}
 function outStream(){if(!src)return null;try{if(src.live&&src.rot&&rcv.captureStream)return rcv.captureStream(30)}catch(e){}if(src.stream)return src.stream;try{if(src.kind==='demo'&&dc.captureStream)return dc.captureStream(30);if(src.live&&src.live.captureStream)return src.live.captureStream()}catch(e){}return null}
 function sendStream(){if(RM.role!=='phone'||RM.via!=='p2p'||!RM.conn||!RM.conn.open)return;try{RM.call&&RM.call.close()}catch(e){}RM.call=null;const st=outStream();if(st)RM.call=RM.peer.call(RM.conn.peer,st)}
 // Relay fallback: state and commands as JSON, the picture as small JPEG frames, through a public MQTT broker.
-async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return;rmsg('Direct link failed. Switching to the relay…');
+async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return;link.set({role:'laptop',code:RM.code,via:'relay'});rmsg('Direct link failed. Switching to the relay…');
   try{RM.conn&&RM.conn.close()}catch(e){}RM.via='relay';
   RM.mq=await mqConnect([TOP('p2l'),TOP('frame')],(t,pl)=>{if(t===TOP('frame')){createImageBitmap(new Blob([pl],{type:'image/jpeg'})).then(b=>{if(rc.width!==b.width||rc.height!==b.height){rc.width=b.width;rc.height=b.height}rctx.drawImage(b,0,0);b.close&&b.close()}).catch(()=>{});return}
     let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();onState(m)});
@@ -495,6 +511,10 @@ function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
   prompt();readout(m.a,m.n|0)}
 
 recTable();fit();readout();requestAnimationFrame(loop);
+{const L=link.get();if(L&&/^[A-Z0-9]{8}$/.test(L.code||'')){$('rP').hidden=false;$('bRemote').setAttribute('aria-expanded','true');
+  if(L.role==='laptop')connectTo(L.code);
+  else if(L.role==='phone'){$('rCode').textContent=pretty(L.code);rmsg('Resuming: starting the camera to share under the same code…');
+    if(L.src==='demo')$('bDemo').onclick();else startCam().then(()=>{if(!src)rmsg('Tap Live camera to resume sharing under the same code.')})}}}
 }
 </script>
 </body></html>
