@@ -135,9 +135,10 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <label>Right L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lR"></label>
     <label>Long leg points<select id="s_leg"><option value="fwd">Forward (away from camera)</option><option value="aft">Aft (toward camera)</option></select></label>
     <label>Camera horizontal field of view (°)<input type="number" step="0.01" id="s_fov"></label>
-    <label>Vertical reference<select id="s_up"><option value="camera">Camera levelled side to side</option><option value="legs">Average of the two L verticals</option></select></label>
+    <label>Vertical reference<select id="s_up"><option value="sensor">Phone tilt sensor (recommended)</option><option value="camera">Camera levelled side to side</option><option value="legs">Average of the two L verticals</option></select></label>
     <label>Camera mode<select id="s_res"><option value="4k">4K, up to 30 fps (most precise)</option><option value="1080">1080p, up to 60 fps (smoother)</option></select></label>
     <label>Picture rotation<select id="s_rot"><option value="0">None</option><option value="90">Rotate 90° clockwise</option><option value="270">Rotate 90° counter-clockwise</option></select></label>
+    <div class="cal"><button id="bTilt">Enable tilt sensor</button><span id="tiltS" style="font-size:14px;color:var(--mut)"></span></div>
     <label>Frames to average<input type="number" min="1" max="600" id="s_avg"></label>
     <label>Show toe as offset over (in)<input type="number" step="0.1" id="s_base"></label>
     <div class="cal"><label style="flex:1">Taped distance, camera lens to corner target (left L, or the only L in use) (mm)<input type="number" id="calD"></label><button id="bCal">Set field of view</button></div>
@@ -145,12 +146,13 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </details>
 <details><summary>Setup notes</summary>
   <ol class="help">
-    <li>Mount the phone on the centreline behind the tail, level side to side, landscape, both L's and the nose dot in frame. Either turn rotation lock off so the page turns with the phone, or leave it on and set Picture rotation in Settings until the floor is at the bottom of the picture. Lens calibration is kept separately for portrait and landscape.</li>
+    <li>Mount the phone on the centreline behind the tail, landscape, both L's and the nose dot in frame. Either turn rotation lock off so the page turns with the phone, or leave it on and set Picture rotation in Settings until the floor is at the bottom of the picture. Lens calibration is kept separately for portrait and landscape.</li>
     <li>Targets: solid black circles about 50 mm across on white tabs at least 90 mm square, each tab facing the camera. A circle lying flat in the wheel plane is seen almost edge-on and will track badly.</li>
     <li>Seat each L on the rotor face or wheel flange: one leg vertical, one leg fore-aft, as long as you can make it. The long leg sets toe precision.</li>
     <li>Tap <em>Assign targets</em>, then tap each target in the order shown. Pinch, scroll or use + to zoom the camera view and drag to pan, so taps land precisely. Tracking then follows the targets frame to frame.</li>
     <li>Camera mode: 4K gives finer detail per target; 1080p updates faster. Precision per frame is better at 4K, so prefer it unless the view feels sluggish. Calibrate the lens separately for each mode.</li>
     <li>Calibrate the lens before trusting any toe number. Toe moves about 0.12° for every 1% error in the lens's field of view, so tape the distance from the phone's lens to the left corner target as exactly as you can (a few mm), enter it in Settings and press the button. Redo it if you change phone, resolution, zoom or photo/video mode.</li>
+    <li>Vertical reference: the phone's tilt sensor tells the app which way is down, so the mount needn't be level. The status line shows the camera's tilt, and warns if the sensor and the two L verticals disagree by more than 3°. On iPhone, allow motion access when asked (tap the picture or “Enable tilt sensor” if it doesn't ask).</li>
     <li>Use the 1× main lens, no zoom, and turn off video stabilisation if your phone lets you: stabilisation crops and shifts the frame, which changes the field of view.</li>
     <li>Set the camera as far behind the mains as the hangar allows: the further back, the less a lens error affects toe.</li>
     <li>Before trusting it, slip a feeler gauge behind one end of a long leg. 1 mm over 600 mm should read about 0.1° change.</li>
@@ -187,11 +189,12 @@ function measure(px,cam,o){
   const away=o.leg!=='aft',camUp=[0,-1,0],fix=(v,ref)=>dot(v,ref)<0?mul(v,-1):v,S={};
   for(const s of o.sides||['L','R']){const q=solveL(r[s+'C'],r[s+'V'],r[s+'F'],o['h'+s],o['l'+s],away);if(!q)return null;
     S[s]={C:q.C,v:fix(unit(sub(q.V,q.C)),camUp),d:fix(unit(sub(q.F,q.C)),r.N)}}
-  const up=o.up==='legs'&&S.L&&S.R?unit(add(S.L.v,S.R.v)):camUp;
+  const up=o.upVec?unit(o.upVec):o.up==='legs'&&S.L&&S.R?unit(add(S.L.v,S.R.v)):camUp;
   const fwd=unit(sub(r.N,mul(up,dot(r.N,up)))),right=unit(cross(fwd,up));
   const yaw=d=>Math.atan2(dot(d,right),dot(d,fwd))*D,tilt=v=>Math.atan2(dot(v,right),dot(v,up))*D,out={};
   if(S.L){out.toeL=yaw(S.L.d);out.camL=-tilt(S.L.v);out.rngL=len(S.L.C)/1000}
   if(S.R){out.toeR=-yaw(S.R.d);out.camR=tilt(S.R.v);out.rngR=len(S.R.C)/1000}
+  if(S.L&&S.R){const a=unit(add(S.L.v,S.R.v));out.legRoll=Math.atan2(a[0],-a[1])*D}
   return out;
 }
 // Image side. get(x0,y0,w,h) returns a Float32Array of grey levels.
@@ -231,7 +234,7 @@ const fz=document.createElement('canvas'),fzc=fz.getContext('2d');
 const rcv=document.createElement('canvas'),rcvx=rcv.getContext('2d');
 const KEYS=['N','LC','LV','LF','RC','RV','RF'];
 const NAMES={N:'the nose centreline dot',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
-const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'camera',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
+const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
 const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
 const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
@@ -278,7 +281,7 @@ async function startCam(){
     const s=st.getVideoTracks()[0].getSettings?st.getVideoTracks()[0].getSettings():{};
     msg(`Live camera ${v.videoWidth}×${v.videoHeight}${s.frameRate?' at '+Math.round(s.frameRate)+' fps':''}. Lock focus if your phone allows it.`)}
   catch(e){msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}}
-$('bCam').onclick=()=>{if(RM.role==='laptop'){RM.leave();link.clear()}startCam()};
+$('bCam').onclick=()=>{if(cfg.up==='sensor')enableTilt();if(RM.role==='laptop'){RM.leave();link.clear()}startCam()};
 $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='laptop'){RM.leave();link.clear()}stop();const url=URL.createObjectURL(f);
   if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url,live:v});watchFrames(v);msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
   else{const im=new Image();im.onload=()=>{setSrc('image',im,im.naturalWidth,im.naturalHeight,{url});msg(`Photo ${im.naturalWidth}×${im.naturalHeight}. Set the field of view for photo mode in Settings.`)};im.src=url}
@@ -299,7 +302,7 @@ function zl(){$('zFit').textContent=view.z<1.05?'1×':view.z.toFixed(1)+'×'}
 const btnZoom=f=>{if(!src)return;const b=cv.getBoundingClientRect(),c=[b.left+b.width/2,b.top+b.height/2],p=toSrc(c[0],c[1]);zoomAt(view.z*f,p[0],p[1],c[0],c[1])};
 $('zIn').onclick=()=>btnZoom(1.6);$('zOut').onclick=()=>btnZoom(1/1.6);$('zFit').onclick=()=>{if(src){view.z=1;vr();zl();redraw=true}};
 const ptrs=new Map();let gest=null;
-cv.addEventListener('pointerdown',e=>{keepAwake();if(!src)return;cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+cv.addEventListener('pointerdown',e=>{keepAwake();if(cfg.up==='sensor'&&!tilt.on)enableTilt();if(!src)return;cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(ptrs.size===1)gest={type:'tap',x0:e.clientX,y0:e.clientY,t0:performance.now(),last:{x:e.clientX,y:e.clientY}};
   else if(ptrs.size===2){const[a,b]=[...ptrs.values()],m=[(a.x+b.x)/2,(a.y+b.y)/2];gest={type:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,z0:view.z,anchor:toSrc(m[0],m[1])}}});
 cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!gest||!src)return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -339,6 +342,18 @@ function renderDemo(){const{W,H}=DEMO,c=dctx,P=demoPts(),j=()=>(Math.random()-.5
 function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};const fov=(cfg.fovBy&&cfg.fovBy[calKey()])||cfg.fov;return{f:(src.W/2)/Math.tan(fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
 function optsFor(){return src.kind==='demo'?{...cfg,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
 
+// Phone tilt sensor: gravity in device axes, turned into the picture's axes (screen rotation, then Picture rotation).
+const tilt={g:null,t:0,on:false};
+function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const v=[a.x,a.y,a.z];tilt.g=tilt.g?tilt.g.map((x,i)=>x+0.06*(v[i]-x)):v;tilt.t=performance.now()}
+async function enableTilt(){if(tilt.on)return true;try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){msg('Tilt sensor permission was declined.');return false}}
+  if(typeof DeviceMotionEvent==='undefined'){msg('This device has no tilt sensor.');return false}addEventListener('devicemotion',onMotion);tilt.on=true;return true}catch(e){return false}}
+function sensorUp(){if(!tilt.g||performance.now()-tilt.t>2000)return null;const[x,y,z]=tilt.g;
+  const ang=screen.orientation&&typeof screen.orientation.angle==='number'?screen.orientation.angle:(window.orientation||0),th=(((ang%360)+360)%360)*Math.PI/180;
+  const sx=Math.cos(th)*x-Math.sin(th)*y,su=Math.sin(th)*x+Math.cos(th)*y;let v=[sx,-su,-z];
+  const r=src&&src.rot?src.rot:0;if(r===90)v=[-v[1],v[0],v[2]];else if(r===270)v=[v[1],-v[0],v[2]];
+  if(v[1]>0)v=v.map(c=>-c);const n=Math.hypot(v[0],v[1],v[2]);return n>0?v.map(c=>c/n):null}
+const wantTilt=()=>cfg.up==='sensor'&&src&&src.kind!=='demo'&&src.kind!=='remote';
+$('bTilt').onclick=async()=>{if(await enableTilt())msg('Tilt sensor on.')};
 function loop(){requestAnimationFrame(loop);if(!src)return;
   if(src.kind==='remote'){draw();return}
   let proc=dirty;
@@ -348,7 +363,7 @@ function loop(){requestAnimationFrame(loop);if(!src)return;
   if(redraw||(!paused&&src.live)){draw();redraw=false}}
 function process(){nproc++;
   if(assignIdx<0)for(const k of AK()){const t=tracks[k];if(!t)continue;const r=Core.refine(get,t.x,t.y,t.r,src.W,src.H);if(r)Object.assign(t,r,{ok:true});else t.ok=false}
-  let m=null;if(assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok)){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),{...optsFor(),sides:sides()})}
+  let m=null;if(assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok)){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),{...optsFor(),sides:sides(),upVec:wantTilt()?sensorUp():null})}
   if(m){if(src.kind==='image')buf=[m];else{buf.push(m);while(buf.length>cfg.avg)buf.shift()}}
   const now=performance.now();if(now-tfps>=1000){fps=Math.round(nproc*1000/(now-tfps));nproc=0;tfps=now}
   if(now-tro>120||src.kind==='image'){tro=now;readout()}}
@@ -379,7 +394,11 @@ function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
   const lost=src?AK().filter(k=>tracks[k]&&!tracks[k].ok):[];
   const cal=src&&src.kind!=='demo'&&!(cfg.fovBy&&cfg.fovBy[calKey()])&&cfg.calKey!==calKey()?` <b>Lens not calibrated for ${calKey()}</b>: toe can be off by tenths of a degree until you do (Settings).`:'';
   const rate=src&&src.kind!=='image'&&!paused?` ${fps} fps.`:'';
-  $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+rate+cal+(wl?' Screen kept awake.':'');
+  let tl='';if(src&&wantTilt()){const u=sensorUp();if(!u)tl=' <b>Tilt sensor not active</b>: tap the picture or “Enable tilt sensor” in Settings. Using the camera as level meanwhile.';
+    else{const roll=Math.atan2(u[0],-u[1])*180/Math.PI,pitch=Math.atan2(-u[2],-u[1])*180/Math.PI;tl=` Camera tilt: ${Math.abs(roll).toFixed(1)}° side to side, ${Math.abs(pitch).toFixed(1)}° ${pitch>=0?'nose-down':'nose-up'}.`;
+      const lr=buf.length?buf[buf.length-1].legRoll:undefined;if(lr!==undefined&&Math.abs(lr-roll)>3)tl+=` <b>Tilt sensor and L verticals disagree by ${Math.abs(lr-roll).toFixed(1)}°</b>: check Picture rotation, or tell Claude.`}
+    $('tiltS').textContent=u?'Sensor active.':''}
+  $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+rate+tl+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote')$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
   pushState()}
 function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--acc)"/></g>`;
@@ -398,7 +417,7 @@ const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res','rot']
 for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&src.kind==='remote'){RM.send({t:'cfg',cfg:{[k]:el.tagName==='SELECT'?el.value:parseFloat(el.value)}});return}applyCfg(k,el.value)}}
 function applyCfg(k,v){const el=$('s_'+k);
   if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0)){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
-  cfg[k]=v;el.value=v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true)}
+  cfg[k]=v;el.value=v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
