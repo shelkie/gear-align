@@ -513,7 +513,7 @@ async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return
 const fc=document.createElement('canvas'),fcx=fc.getContext('2d');let fbusy=false;
 function phoneRelayTick(){if(RM.role!=='phone'||RM.via!=='relay'||!RM.mq||!RM.mq.connected||!src||fbusy)return;
   if(performance.now()-RM.hb>15000){RM.via='';rmsg('Laptop went quiet. Still sharing: reconnect from the laptop with the same code.');return}
-  const w=Math.min(960,src.W),h=Math.round(w*src.H/src.W);if(fc.width!==w){fc.width=w;fc.height=h}fbusy=true;
+  const sc2=Math.min(1,960/Math.max(src.W,src.H)),w=Math.round(src.W*sc2),h=Math.round(src.H*sc2);if(fc.width!==w||fc.height!==h){fc.width=w;fc.height=h}fbusy=true;
   try{fcx.drawImage(src.el,0,0,w,h)}catch(e){fbusy=false;return}
   fc.toBlob(b=>{if(!b){fbusy=false;return}b.arrayBuffer().then(ab=>{try{RM.mq.publish(TOP('frame'),new Uint8Array(ab))}catch(e){}fbusy=false})},'image/jpeg',0.6)}
 let lastPush=0;
