@@ -137,6 +137,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <label>Camera horizontal field of view (°)<input type="number" step="0.01" id="s_fov"></label>
     <label>Vertical reference<select id="s_up"><option value="camera">Camera levelled side to side</option><option value="legs">Average of the two L verticals</option></select></label>
     <label>Camera mode<select id="s_res"><option value="4k">4K, up to 30 fps (most precise)</option><option value="1080">1080p, up to 60 fps (smoother)</option></select></label>
+    <label>Picture rotation<select id="s_rot"><option value="0">None</option><option value="90">Rotate 90° clockwise</option><option value="270">Rotate 90° counter-clockwise</option></select></label>
     <label>Frames to average<input type="number" min="1" max="600" id="s_avg"></label>
     <label>Show toe as offset over (in)<input type="number" step="0.1" id="s_base"></label>
     <div class="cal"><label style="flex:1">Taped distance, camera lens to corner target (left L, or the only L in use) (mm)<input type="number" id="calD"></label><button id="bCal">Set field of view</button></div>
@@ -144,7 +145,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </details>
 <details><summary>Setup notes</summary>
   <ol class="help">
-    <li>Mount the phone on the centreline behind the tail, level side to side, landscape, both L's and the nose dot in frame.</li>
+    <li>Mount the phone on the centreline behind the tail, level side to side, landscape, both L's and the nose dot in frame. Either turn rotation lock off so the page turns with the phone, or leave it on and set Picture rotation in Settings until the floor is at the bottom of the picture. Lens calibration is kept separately for portrait and landscape.</li>
     <li>Targets: solid black circles about 50 mm across on white tabs at least 90 mm square, each tab facing the camera. A circle lying flat in the wheel plane is seen almost edge-on and will track badly.</li>
     <li>Seat each L on the rotor face or wheel flange: one leg vertical, one leg fore-aft, as long as you can make it. The long leg sets toe precision.</li>
     <li>Tap <em>Assign targets</em>, then tap each target in the order shown. Pinch, scroll or use + to zoom the camera view and drag to pan, so taps land precisely. Tracking then follows the targets frame to frame.</li>
@@ -227,9 +228,10 @@ const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
 const sc=document.createElement('canvas'),sctx=sc.getContext('2d',{willReadFrequently:true});
 const fz=document.createElement('canvas'),fzc=fz.getContext('2d');
+const rcv=document.createElement('canvas'),rcvx=rcv.getContext('2d');
 const KEYS=['N','LC','LV','LF','RC','RV','RF'];
 const NAMES={N:'the nose centreline dot',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
-const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'camera',avg:60,base:12,wheels:'both',res:'4k'};
+const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'camera',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
 const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
 const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
@@ -248,14 +250,22 @@ let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
 function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
-function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(RM.role==='phone')sendStream()}
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream()}
+// Orientation: follow the camera's frame size as the phone turns, and optionally rotate the picture 90° (for rotation lock).
+function orient(force){if(!src||!src.live)return;const rw=src.live.videoWidth,rh=src.live.videoHeight;if(!rw||!rh)return;const rot=+cfg.rot||0;
+  if(!force&&rw===src.rw&&rh===src.rh&&rot===src.rot)return;const was=src.rw!==undefined;src.rw=rw;src.rh=rh;src.rot=rot;
+  const W=rot?rh:rw,H=rot?rw:rh;if(rot&&(rcv.width!==W||rcv.height!==H)){rcv.width=W;rcv.height=H}src.feed=rot?rcv:src.live;if(!paused)src.el=src.feed;paint();
+  if(W!==src.W||H!==src.H){src.W=W;src.H=H;tracks={};buf=[];assignIdx=-1;view.z=1;view.cx=W/2;view.cy=H/2;zl();fit();prompt();
+    if(was)msg(`Picture is now ${W}×${H}${W>H?' (landscape)':' (portrait)'}. Assign the targets again.`);if(RM.role==='phone')sendStream()}
+  dirty=true;redraw=true}
+function paint(){if(!src||!src.live||!src.rot)return;if(src.rot===90)rcvx.setTransform(0,1,-1,0,src.rh,0);else rcvx.setTransform(0,-1,1,0,0,src.rw);rcvx.drawImage(src.live,0,0);rcvx.setTransform(1,0,0,1,0,0)}
 function watchFrames(v){if('requestVideoFrameCallback' in v){const cb=()=>{fresh=true;if(src&&src.live===v)v.requestVideoFrameCallback(cb)};v.requestVideoFrameCallback(cb)}else src.noRVFC=true}
 function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight,dpr=devicePixelRatio||1;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;
   const h=w*H/W;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);redraw=true}
 addEventListener('resize',fit);
 function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='Choose a source below';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';$('prompt').textContent=t}
 function setPaused(p){paused=p;$('bPause').setAttribute('aria-pressed',String(p));if(!src||src.kind==='remote')return;
-  if(src.live){if(p){fz.width=src.W;fz.height=src.H;fzc.drawImage(src.live,0,0,src.W,src.H);src.el=fz;if(src.kind==='video')src.live.pause()}else{src.el=src.live;if(src.kind==='video')src.live.play()}}
+  if(src.live){if(p){fz.width=src.W;fz.height=src.H;fzc.drawImage(src.feed||src.live,0,0,src.W,src.H);src.el=fz;if(src.kind==='video')src.live.pause()}else{src.el=src.feed||src.live;if(src.kind==='video')src.live.play()}}
   dirty=true;redraw=true}
 
 async function startCam(){
@@ -325,13 +335,13 @@ function renderDemo(){const{W,H}=DEMO,c=dctx,P=demoPts(),j=()=>(Math.random()-.5
   for(const k of Object.keys(P).sort((a,b)=>P[b][2]-P[a][2])){const p=proj(P[k]),z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
     c.fillStyle='#f4f4f2';c.fillRect(x-t,y-t,2*t,2*t);c.fillStyle='#111';c.beginPath();c.arc(x,y,r,0,7);c.fill()}}
 
-function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};return{f:(src.W/2)/Math.tan(cfg.fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
+function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};const fov=(cfg.fovBy&&cfg.fovBy[calKey()])||cfg.fov;return{f:(src.W/2)/Math.tan(fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
 function optsFor(){return src.kind==='demo'?{...cfg,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
 
 function loop(){requestAnimationFrame(loop);if(!src)return;
   if(src.kind==='remote'){draw();return}
   let proc=dirty;
-  if(!paused){if(src.kind==='demo'){renderDemo();proc=true}else if(src.live&&(fresh||src.noRVFC))proc=true}
+  if(!paused){if(src.kind==='demo'){renderDemo();proc=true}else if(src.live&&(fresh||src.noRVFC)){orient();paint();proc=true}}
   fresh=false;dirty=false;
   if(proc){process();redraw=true}
   if(redraw||(!paused&&src.live)){draw();redraw=false}}
@@ -366,7 +376,7 @@ function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
     f('rng').textContent=a['rng'+s].mean.toFixed(2)+' m';f('sig').textContent=a['toe'+s].sd==null||isNaN(a['toe'+s].sd)?'—':'±'+a['toe'+s].sd.toFixed(3)+'°'}
   $('tT').textContent=a&&a.toeL&&a.toeR?fmt(a.toeL.mean+a.toeR.mean)+'°':'—';glyph(a);
   const lost=src?AK().filter(k=>tracks[k]&&!tracks[k].ok):[];
-  const cal=src&&src.kind!=='demo'&&cfg.calKey!==calKey()?` <b>Lens not calibrated for ${calKey()}</b>: toe can be off by tenths of a degree until you do (Settings).`:'';
+  const cal=src&&src.kind!=='demo'&&!(cfg.fovBy&&cfg.fovBy[calKey()])&&cfg.calKey!==calKey()?` <b>Lens not calibrated for ${calKey()}</b>: toe can be off by tenths of a degree until you do (Settings).`:'';
   const rate=src&&src.kind!=='image'&&!paused?` ${fps} fps.`:'';
   $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+rate+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote')$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
@@ -383,17 +393,17 @@ $('bClr').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'clr'});return}re
 $('bCopy').onclick=async()=>{if(!recs.length){msg('No positions recorded.');return}const csv='position,toe_left_deg,toe_right_deg,total_toe_deg,camber_left_deg,camber_right_deg\n'+recs.map((r,i)=>[i+1,r.toeL,r.toeR,r.toeL+r.toeR,r.camL,r.camR].map((v,j)=>j?(v==null||isNaN(v)?'':v.toFixed(3)):v).join(',')).join('\n');
   try{await navigator.clipboard.writeText(csv);msg('CSV copied.')}catch(e){msg('Copy was blocked by the browser.')}};
 
-const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res'];
+const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res','rot'];
 for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&src.kind==='remote'){RM.send({t:'cfg',cfg:{[k]:el.tagName==='SELECT'?el.value:parseFloat(el.value)}});return}applyCfg(k,el.value)}}
 function applyCfg(k,v){const el=$('s_'+k);
   if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0)){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
-  cfg[k]=v;el.value=v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam()}
+  cfg[k]=v;el.value=v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true)}
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
   const sd=sides()[0],px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];let f=camP().f;
   for(let i=0;i<6;i++){const m=Core.measure(px,{f,cx:src.W/2,cy:src.H/2},{...cfg,sides:sides()});if(!m){msg('Could not solve the L. Check the L dimensions.');return}f*=(d/1000)/m['rng'+sd]}
-  cfg.fov=+(2*Math.atan((src.W/2)/f)*180/Math.PI).toFixed(3);cfg.calKey=calKey();$('s_fov').value=cfg.fov;save();buf=[];dirty=true;msg(`Field of view set to ${cfg.fov}° for ${cfg.calKey}.`)};
+  cfg.fov=+(2*Math.atan((src.W/2)/f)*180/Math.PI).toFixed(3);cfg.calKey=calKey();cfg.fovBy={...(cfg.fovBy||{}),[calKey()]:cfg.fov};$('s_fov').value=cfg.fov;save();buf=[];dirty=true;msg(`Field of view set to ${cfg.fov}° for ${cfg.calKey}.`)};
 
 // Remote view: the phone measures; a laptop shows the picture and readouts and sends commands back.
 const RM={peer:null,conn:null,call:null,role:null,state:null,lastRecs:'',lastMsg:'',mq:null,code:'',via:'',hb:0,timers:[]};
@@ -444,7 +454,7 @@ $('rView').onclick=async()=>{const c=$('rIn').value.toUpperCase().replace(/[^A-Z
     conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';rmsg('Connected to the phone directly.')});conn.on('data',m=>{if(RM.via==='p2p')onState(m)});conn.on('close',()=>{rmsg('Phone disconnected.');readout(RM.state&&RM.state.a,RM.state?RM.state.n:0)})});
   RM.peer.on('call',call=>{call.answer();RM.call=call;call.on('stream',st=>{rv.srcObject=st;rv.play().catch(()=>{})})});
   RM.peer.on('error',e=>rmsg(e.type==='peer-unavailable'?'No phone found with that code. Check it, and that the phone is still sharing.':'Connection problem: '+(e.type||e)))};
-function outStream(){if(!src)return null;if(src.stream)return src.stream;try{if(src.kind==='demo'&&dc.captureStream)return dc.captureStream(30);if(src.live&&src.live.captureStream)return src.live.captureStream()}catch(e){}return null}
+function outStream(){if(!src)return null;try{if(src.live&&src.rot&&rcv.captureStream)return rcv.captureStream(30)}catch(e){}if(src.stream)return src.stream;try{if(src.kind==='demo'&&dc.captureStream)return dc.captureStream(30);if(src.live&&src.live.captureStream)return src.live.captureStream()}catch(e){}return null}
 function sendStream(){if(RM.role!=='phone'||RM.via!=='p2p'||!RM.conn||!RM.conn.open)return;try{RM.call&&RM.call.close()}catch(e){}RM.call=null;const st=outStream();if(st)RM.call=RM.peer.call(RM.conn.peer,st)}
 // Relay fallback: state and commands as JSON, the picture as small JPEG frames, through a public MQTT broker.
 async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return;rmsg('Direct link failed. Switching to the relay…');
