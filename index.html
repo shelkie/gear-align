@@ -400,26 +400,35 @@ const RM={peer:null,conn:null,call:null,role:null,state:null,lastRecs:'',lastMsg
 const rv=document.createElement('video');rv.playsInline=true;rv.muted=true;rv.autoplay=true;
 const rmsg=t=>{$('rStat').textContent=t};
 RM.send=o=>{if(RM.conn&&RM.conn.open)try{RM.conn.send(o)}catch(e){}};
-RM.leave=()=>{for(const x of[RM.call,RM.conn])try{x&&x.close()}catch(e){}try{RM.peer&&RM.peer.destroy()}catch(e){}
+RM.leave=()=>{clearInterval(watchT);for(const x of[RM.call,RM.conn])try{x&&x.close()}catch(e){}try{RM.peer&&RM.peer.destroy()}catch(e){}
   const wasLaptop=RM.role==='laptop';RM.peer=RM.conn=RM.call=RM.state=null;RM.role=null;RM.lastRecs='';$('rCode').textContent='';
   if(wasLaptop&&src&&src.kind==='remote'){stop();tracks={};prompt();readout()}};
 function loadPeer(){if(window.Peer)return Promise.resolve(true);return new Promise(res=>{const sc2=document.createElement('script');sc2.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc2.onload=()=>res(!!window.Peer);sc2.onerror=()=>res(false);document.head.appendChild(sc2)})}
+const PCFG={debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
+let watchT=null;
+// Report the link's progress, and give up with a reason after 20 s.
+function watchLink(conn,who){clearInterval(watchT);const t0=performance.now();
+  watchT=setInterval(()=>{if(!RM.conn||RM.conn!==conn){clearInterval(watchT);return}if(conn.open){clearInterval(watchT);return}
+    const pc=conn.peerConnection,ice=pc?pc.iceConnectionState:'not started',gat=pc?pc.iceGatheringState:'',sec=Math.round((performance.now()-t0)/1000);
+    if(sec<20)rmsg(`Linking to the ${who}… ${sec}s (network check: ${ice}${gat?', '+gat:''})`);
+    else{clearInterval(watchT);rmsg(`Could not open a direct link to the ${who} (network check: ${ice}). The relay works, but the two devices can't reach each other. Common causes: Wi-Fi with "client isolation" or a guest network, a VPN on either device, or Private Relay on the iPhone. Try the laptop on the phone's hotspot.`)}},500)}
 function newCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(8));let c='';for(const x of r)c+=A[x%A.length];return c}
 $('bRemote').onclick=()=>{const p=$('rP');p.hidden=!p.hidden;$('bRemote').setAttribute('aria-expanded',String(!p.hidden))};
 $('rStop').onclick=()=>{RM.leave();rmsg('Disconnected.')};
 $('rShare').onclick=async()=>{if(!src||src.kind==='image'){rmsg('Start the live camera (or Demo) on this phone first.');return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
-  RM.leave();RM.role='phone';const c=newCode();RM.peer=new Peer('gearalign-'+c,{debug:0});
+  RM.leave();RM.role='phone';const c=newCode();RM.peer=new Peer('gearalign-'+c,PCFG);rmsg('Reaching the relay…');
   RM.peer.on('open',()=>{$('rCode').textContent=c.slice(0,4)+' '+c.slice(4);rmsg('Waiting for the laptop: open the same address there, tap Remote view and enter this code.')});
-  RM.peer.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;
+  RM.peer.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;watchLink(conn,'laptop');
     conn.on('open',()=>{rmsg('Laptop connected.');sendStream();pushState(true)});conn.on('data',onCmd);
     conn.on('close',()=>{if(RM.conn===conn){RM.conn=null;try{RM.call&&RM.call.close()}catch(e){}RM.call=null;rmsg('Laptop disconnected. The code still works to reconnect.')}})});
   RM.peer.on('disconnected',()=>{try{RM.peer.reconnect()}catch(e){}});
   RM.peer.on('error',e=>rmsg('Connection problem: '+(e.type||e)))};
 $('rView').onclick=async()=>{const c=$('rIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){rmsg('Enter the 8-character code shown on the phone.');return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
-  RM.leave();RM.role='laptop';rmsg('Connecting…');RM.peer=new Peer({debug:0});
-  RM.peer.on('open',()=>{const conn=RM.peer.connect('gearalign-'+c,{serialization:'json',reliable:true});RM.conn=conn;
+  RM.leave();RM.role='laptop';rmsg('Reaching the relay…');RM.peer=new Peer(PCFG);
+  const relayT=setTimeout(()=>{if(RM.role==='laptop'&&RM.peer&&!RM.peer.open)rmsg('Still waiting for the relay (0.peerjs.com). This laptop may be blocking it: try another browser, or turn off a VPN or ad blocker.')},10000);
+  RM.peer.on('open',()=>{clearTimeout(relayT);rmsg('Relay reached. Looking for the phone…');const conn=RM.peer.connect('gearalign-'+c,{serialization:'json',reliable:true});RM.conn=conn;watchLink(conn,'phone');
     conn.on('open',()=>rmsg('Connected to the phone.'));conn.on('data',onState);conn.on('close',()=>{rmsg('Phone disconnected.');readout(RM.state&&RM.state.a,RM.state?RM.state.n:0)})});
   RM.peer.on('call',call=>{call.answer();RM.call=call;call.on('stream',st=>{rv.srcObject=st;rv.play().catch(()=>{})})});
   RM.peer.on('error',e=>rmsg(e.type==='peer-unavailable'?'No phone found with that code. Check it, and that the phone is still sharing.':'Connection problem: '+(e.type||e)))};
