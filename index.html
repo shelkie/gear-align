@@ -31,8 +31,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .wrap{display:grid;gap:18px;padding:16px max(4vw,14px) 8px;max-width:1400px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
 @media (min-width:980px),(orientation:landscape) and (min-width:640px){.wrap{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}}
 .stage{position:relative;background:#0d0f14;border-radius:6px;display:flex;justify-content:center;align-items:center;min-height:220px;overflow:hidden}
-#cv{display:block;touch-action:manipulation;cursor:crosshair}
-.prompt{position:absolute;left:10px;right:10px;top:10px;margin:0 auto;max-width:520px;background:rgba(10,13,24,.82);color:#fff;border-radius:6px;padding:8px 12px;font-size:15px;text-align:center;pointer-events:none}
+#cv{display:block;touch-action:none;cursor:crosshair}
+.zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.zoom button{min-width:44px;height:44px;padding:0 8px;border:0;border-radius:6px;background:rgba(10,13,24,.78);color:#fff;font-size:20px;font-weight:600;cursor:pointer}
+.zoom #zFit{font-size:14px}
+.prompt{position:absolute;left:10px;right:64px;top:10px;margin:0;max-width:520px;background:rgba(10,13,24,.82);color:#fff;border-radius:6px;padding:8px 12px;font-size:15px;text-align:center;pointer-events:none}
 .prompt:empty{display:none}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .bar button,.btn{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--zone);border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;font-size:15px}
@@ -43,7 +46,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 </style>
 <main class="wrap">
 <section aria-label="Camera">
-  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt">Choose a source below</p></div>
+  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt">Choose a source below</p><div class="zoom"><button id="zOut" aria-label="Zoom out">−</button><button id="zFit" aria-label="Fit whole frame">1×</button><button id="zIn" aria-label="Zoom in">+</button></div></div>
   <div class="bar">
     <button id="bCam" class="pri">Live camera</button>
     <label class="btn">Photo or video<input type="file" id="fileIn" accept="image/*,video/*" hidden></label>
@@ -119,6 +122,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <label>Long leg points<select id="s_leg"><option value="fwd">Forward (away from camera)</option><option value="aft">Aft (toward camera)</option></select></label>
     <label>Camera horizontal field of view (°)<input type="number" step="0.01" id="s_fov"></label>
     <label>Vertical reference<select id="s_up"><option value="camera">Camera levelled side to side</option><option value="legs">Average of the two L verticals</option></select></label>
+    <label>Camera mode<select id="s_res"><option value="4k">4K, up to 30 fps (most precise)</option><option value="1080">1080p, up to 60 fps (smoother)</option></select></label>
     <label>Frames to average<input type="number" min="1" max="600" id="s_avg"></label>
     <label>Show toe as offset over (in)<input type="number" step="0.1" id="s_base"></label>
     <div class="cal"><label style="flex:1">Taped distance, camera lens to corner target (left L, or the only L in use) (mm)<input type="number" id="calD"></label><button id="bCal">Set field of view</button></div>
@@ -129,7 +133,8 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <li>Mount the phone on the centreline behind the tail, level side to side, landscape, both L's and the nose dot in frame.</li>
     <li>Targets: solid black circles about 50 mm across on white tabs at least 90 mm square, each tab facing the camera. A circle lying flat in the wheel plane is seen almost edge-on and will track badly.</li>
     <li>Seat each L on the rotor face or wheel flange: one leg vertical, one leg fore-aft, as long as you can make it. The long leg sets toe precision.</li>
-    <li>Tap <em>Assign targets</em>, then tap each target in the order shown. Tracking then follows them frame to frame.</li>
+    <li>Tap <em>Assign targets</em>, then tap each target in the order shown. Pinch, scroll or use + to zoom the camera view and drag to pan, so taps land precisely. Tracking then follows the targets frame to frame.</li>
+    <li>Camera mode: 4K gives finer detail per target; 1080p updates faster. Precision per frame is better at 4K, so prefer it unless the view feels sluggish. Calibrate the lens separately for each mode.</li>
     <li>Calibrate the lens before trusting any toe number. Toe moves about 0.12° for every 1% error in the lens's field of view, so tape the distance from the phone's lens to the left corner target as exactly as you can (a few mm), enter it in Settings and press the button. Redo it if you change phone, resolution, zoom or photo/video mode.</li>
     <li>Use the 1× main lens, no zoom, and turn off video stabilisation if your phone lets you: stabilisation crops and shifts the frame, which changes the field of view.</li>
     <li>Set the camera as far behind the mains as the hangar allows: the further back, the less a lens error affects toe.</li>
@@ -205,51 +210,89 @@ return{measure,refine,findBlob,solveL,ray,add,mul,sub,unit};
 <script>
 {
 const $=id=>document.getElementById(id);
-const cv=$('cv'),ctx=cv.getContext('2d',{willReadFrequently:true});
+const cv=$('cv'),ctx=cv.getContext('2d');
+const sc=document.createElement('canvas'),sctx=sc.getContext('2d',{willReadFrequently:true});
+const fz=document.createElement('canvas'),fzc=fz.getContext('2d');
 const KEYS=['N','LC','LV','LF','RC','RV','RF'];
 const NAMES={N:'the nose centreline dot',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
-const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'camera',avg:60,base:12,wheels:'both'};
+const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'camera',avg:60,base:12,wheels:'both',res:'4k'};
+const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
 const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
 const save=()=>{try{localStorage.setItem('gearAlignCfg',JSON.stringify(cfg))}catch(e){}};
 const DEMO={W:3840,H:2160,fov:68,h:300,l:600,truth:{toeL:-0.15,toeR:-0.10,camL:0.60,camR:0.90}};
 DEMO.f=(DEMO.W/2)/Math.tan(DEMO.fov*Math.PI/360);
-let src=null,tracks={},assignIdx=-1,paused=false,dirty=false,buf=[],recs=[],frames=0,last=performance.now();
+const dc=document.createElement('canvas');dc.width=DEMO.W;dc.height=DEMO.H;const dctx=dc.getContext('2d');
+let src=null,tracks={},assignIdx=-1,paused=false,dirty=false,fresh=false,redraw=false,buf=[],recs=[],nproc=0,fps=0,tfps=performance.now(),tro=0;
+const view={z:1,cx:0,cy:0};
 const msg=t=>{$('msg').textContent=t};
-const get=(x0,y0,w,h)=>{const d=ctx.getImageData(x0,y0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];return g};
+// Read only the small window around a target: the full frame is never copied to the CPU.
+const get=(x0,y0,w,h)=>{if(sc.width<w)sc.width=w;if(sc.height<h)sc.height=h;sctx.drawImage(src.el,x0,y0,w,h,0,0,w,h);
+  const d=sctx.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];return g};
 
 let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
-function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.el&&src.el.pause)src.el.pause();src=null}
-function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};cv.width=W;cv.height=H;tracks={};buf=[];assignIdx=-1;paused=false;$('bPause').setAttribute('aria-pressed','false');dirty=true;fit();prompt();keepAwake()}
-function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;cv.style.width=w+'px';cv.style.height=(w*H/W)+'px'}
+function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake()}
+function watchFrames(v){if('requestVideoFrameCallback' in v){const cb=()=>{fresh=true;if(src&&src.live===v)v.requestVideoFrameCallback(cb)};v.requestVideoFrameCallback(cb)}else src.noRVFC=true}
+function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight,dpr=devicePixelRatio||1;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;
+  const h=w*H/W;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);redraw=true}
 addEventListener('resize',fit);
-function prompt(){let t='';if(!src)t='Choose a source below';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length})`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';$('prompt').textContent=t}
+function prompt(){let t='';if(!src)t='Choose a source below';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';$('prompt').textContent=t}
+function setPaused(p){paused=p;$('bPause').setAttribute('aria-pressed',String(p));if(!src)return;
+  if(src.live){if(p){fz.width=src.W;fz.height=src.H;fzc.drawImage(src.live,0,0,src.W,src.H);src.el=fz;if(src.kind==='video')src.live.pause()}else{src.el=src.live;if(src.kind==='video')src.live.play()}}
+  dirty=true;redraw=true}
 
-$('bCam').onclick=async()=>{
+async function startCam(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('This browser offers no camera here. Use Photo or video, or open the hosted copy over https.');return}
-  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}});
+  const[w,h,fr]=RES[cfg.res]||RES['4k'];
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:w},height:{ideal:h},frameRate:{ideal:fr}}});
     stop();const v=document.createElement('video');v.playsInline=true;v.muted=true;v.srcObject=st;await v.play();
-    setSrc('cam',v,v.videoWidth,v.videoHeight,{stream:st});msg(`Live camera ${v.videoWidth}×${v.videoHeight}. Lock focus if your phone allows it.`)}
-  catch(e){msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}};
+    setSrc('cam',v,v.videoWidth,v.videoHeight,{stream:st,live:v});watchFrames(v);
+    const s=st.getVideoTracks()[0].getSettings?st.getVideoTracks()[0].getSettings():{};
+    msg(`Live camera ${v.videoWidth}×${v.videoHeight}${s.frameRate?' at '+Math.round(s.frameRate)+' fps':''}. Lock focus if your phone allows it.`)}
+  catch(e){msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}}
+$('bCam').onclick=startCam;
 $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;stop();const url=URL.createObjectURL(f);
-  if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url});msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
+  if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url,live:v});watchFrames(v);msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
   else{const im=new Image();im.onload=()=>{setSrc('image',im,im.naturalWidth,im.naturalHeight,{url});msg(`Photo ${im.naturalWidth}×${im.naturalHeight}. Set the field of view for photo mode in Settings.`)};im.src=url}
   e.target.value=''};
-$('bDemo').onclick=()=>{stop();setSrc('demo',null,DEMO.W,DEMO.H,{});const P=demoPts();
+$('bDemo').onclick=()=>{stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
   for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*25/P[k][2],ok:true}}prompt();
   const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°. Uses its own exact lens and 300/600 mm L's.`)};
-$('bAssign').onclick=()=>{if(!src){msg('Choose a source first.');return}assignIdx=0;tracks={};buf=[];if(src.kind==='cam'||src.kind==='video'){paused=true;$('bPause').setAttribute('aria-pressed','true')}prompt();msg('Frame frozen while you tap. It resumes after the last target.')};
-$('bPause').onclick=()=>{paused=!paused;$('bPause').setAttribute('aria-pressed',String(paused));if(src&&src.el&&src.kind==='video')paused?src.el.pause():src.el.play()};
+$('bAssign').onclick=()=>{if(!src){msg('Choose a source first.');return}assignIdx=0;for(const k of AK())delete tracks[k];buf=[];if(src.kind!=='image')setPaused(true);prompt();msg('Frame frozen while you tap. Pinch or use + to zoom in for precise taps. It resumes after the last target.')};
+$('bPause').onclick=()=>setPaused(!paused);
 
-cv.addEventListener('pointerdown',e=>{keepAwake();if(!src||assignIdx<0)return;const b=cv.getBoundingClientRect(),s=src.W/b.width;
-  const x=(e.clientX-b.left)*s,y=(e.clientY-b.top)*s;drawFrame();
-  const t=Core.findBlob(get,x,y,Math.max(40,Math.round(40*s)),src.W,src.H);
-  if(!t){msg('No round dark target found there. Tap closer to it.');dirty=true;return}
+// View: zoom and pan inside the camera picture only.
+const clampZ=z=>Math.min(16,Math.max(1,z));
+function vr(){const w=src.W/view.z,h=src.H/view.z;let x=Math.min(Math.max(0,view.cx-w/2),src.W-w),y=Math.min(Math.max(0,view.cy-h/2),src.H-h);view.cx=x+w/2;view.cy=y+h/2;return{x,y,w,h}}
+function toSrc(cx,cy){const b=cv.getBoundingClientRect(),v=vr();return[v.x+(cx-b.left)/b.width*v.w,v.y+(cy-b.top)/b.height*v.h]}
+function zoomAt(z,sx,sy,clientX,clientY){const b=cv.getBoundingClientRect();view.z=clampZ(z);const w=src.W/view.z,h=src.H/view.z;
+  view.cx=sx-((clientX-b.left)/b.width)*w+w/2;view.cy=sy-((clientY-b.top)/b.height)*h+h/2;vr();redraw=true;zl()}
+function zl(){$('zFit').textContent=view.z<1.05?'1×':view.z.toFixed(1)+'×'}
+const btnZoom=f=>{if(!src)return;const b=cv.getBoundingClientRect(),c=[b.left+b.width/2,b.top+b.height/2],p=toSrc(c[0],c[1]);zoomAt(view.z*f,p[0],p[1],c[0],c[1])};
+$('zIn').onclick=()=>btnZoom(1.6);$('zOut').onclick=()=>btnZoom(1/1.6);$('zFit').onclick=()=>{if(src){view.z=1;vr();zl();redraw=true}};
+const ptrs=new Map();let gest=null;
+cv.addEventListener('pointerdown',e=>{keepAwake();if(!src)return;cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===1)gest={type:'tap',x0:e.clientX,y0:e.clientY,t0:performance.now(),last:{x:e.clientX,y:e.clientY}};
+  else if(ptrs.size===2){const[a,b]=[...ptrs.values()],m=[(a.x+b.x)/2,(a.y+b.y)/2];gest={type:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,z0:view.z,anchor:toSrc(m[0],m[1])}}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!gest||!src)return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(gest.type==='pinch'&&ptrs.size>=2){const[a,b]=[...ptrs.values()];zoomAt(gest.z0*Math.hypot(a.x-b.x,a.y-b.y)/gest.d0,gest.anchor[0],gest.anchor[1],(a.x+b.x)/2,(a.y+b.y)/2)}
+  else if(ptrs.size===1&&gest.type!=='pinch'){if(gest.type==='tap'&&Math.hypot(e.clientX-gest.x0,e.clientY-gest.y0)>8)gest.type='pan';
+    if(gest.type==='pan'){const b=cv.getBoundingClientRect(),v=vr();view.cx-=(e.clientX-gest.last.x)/b.width*v.w;view.cy-=(e.clientY-gest.last.y)/b.height*v.h;vr();redraw=true}
+    gest.last={x:e.clientX,y:e.clientY}}});
+const ptrUp=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(gest&&gest.type==='tap'&&e.type==='pointerup'&&ptrs.size===0&&performance.now()-gest.t0<700)tap(e.clientX,e.clientY);
+  if(ptrs.size===0)gest=null;else if(gest&&gest.type==='pinch'){const r=[...ptrs.values()][0];gest={type:'pan',last:{x:r.x,y:r.y}}}};
+cv.addEventListener('pointerup',ptrUp);cv.addEventListener('pointercancel',ptrUp);
+cv.addEventListener('wheel',e=>{if(!src)return;e.preventDefault();const p=toSrc(e.clientX,e.clientY);zoomAt(view.z*Math.exp(-e.deltaY*0.002),p[0],p[1],e.clientX,e.clientY)},{passive:false});
+function tap(clientX,clientY){if(!src||assignIdx<0)return;const[x,y]=toSrc(clientX,clientY),s=vr().w/cv.getBoundingClientRect().width;
+  const t=Core.findBlob(get,x,y,Math.max(30,Math.round(40*s)),src.W,src.H);
+  if(!t){msg('No round dark target found there. Tap closer to it, or zoom in.');return}
   tracks[AK()[assignIdx]]={...t,ok:true};assignIdx++;
-  if(assignIdx>=AK().length){assignIdx=-1;buf=[];paused=false;$('bPause').setAttribute('aria-pressed','false');msg(`All ${AK().length} targets assigned. Tracking.`)}
-  dirty=true;prompt()});
+  if(assignIdx>=AK().length){assignIdx=-1;buf=[];setPaused(false);msg(`All ${AK().length} targets assigned. Tracking.`)}
+  dirty=true;redraw=true;prompt()}
 
 // Demo scene: camera at origin, x right, y down, z forward, millimetres.
 function demoPts(){const T=DEMO.truth,rd=Math.PI/180,P={N:[0,650,7600]};
@@ -257,35 +300,38 @@ function demoPts(){const T=DEMO.truth,rd=Math.PI/180,P={N:[0,650,7600]};
     const d=[-k*Math.sin(toe),0,Math.cos(toe)],v=[k*Math.sin(cam),-Math.cos(cam),0];
     P[s+'C']=C;P[s+'V']=Core.add(C,Core.mul(v,DEMO.h));P[s+'F']=Core.add(C,Core.mul(d,DEMO.l))}return P}
 const proj=p=>[DEMO.W/2+DEMO.f*p[0]/p[2],DEMO.H/2+DEMO.f*p[1]/p[2]];
-function renderDemo(){const{W,H}=DEMO,P=demoPts(),j=()=>(Math.random()-.5)*.3,jx=j(),jy=j();
-  ctx.fillStyle='#9ea3aa';ctx.fillRect(0,0,W,H/2);ctx.fillStyle='#71767d';ctx.fillRect(0,H/2,W,H/2);
-  for(const k of[-1,1]){ctx.fillStyle='#1c1d20';ctx.beginPath();[[4250,520],[4950,520],[4950,1100],[4250,1100]].forEach(([z,y],i)=>{const p=proj([k*1240,y,z]);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])});ctx.fill()}
-  ctx.strokeStyle='#bfc3c9';ctx.lineCap='round';
-  for(const s of['L','R']){ctx.lineWidth=DEMO.f*25/4600;for(const e of['V','F']){const a=proj(P[s+'C']),b=proj(P[s+e]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}}
-  const n=proj(P.N);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(n[0],0);ctx.lineTo(n[0],n[1]);ctx.stroke();
-  const order=Object.keys(P).sort((a,b)=>P[b][2]-P[a][2]);
-  for(const k of order){const p=proj(P[k]),z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
-    ctx.fillStyle='#f4f4f2';ctx.fillRect(x-t,y-t,2*t,2*t);ctx.fillStyle='#111';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}}
+function renderDemo(){const{W,H}=DEMO,c=dctx,P=demoPts(),j=()=>(Math.random()-.5)*.3,jx=j(),jy=j();
+  c.fillStyle='#9ea3aa';c.fillRect(0,0,W,H/2);c.fillStyle='#71767d';c.fillRect(0,H/2,W,H/2);
+  for(const k of[-1,1]){c.fillStyle='#1c1d20';c.beginPath();[[4250,520],[4950,520],[4950,1100],[4250,1100]].forEach(([z,y],i)=>{const p=proj([k*1240,y,z]);i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])});c.fill()}
+  c.strokeStyle='#bfc3c9';c.lineCap='round';
+  for(const s of['L','R']){c.lineWidth=DEMO.f*25/4600;for(const e of['V','F']){const a=proj(P[s+'C']),b=proj(P[s+e]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}}
+  const n=proj(P.N);c.lineWidth=2;c.beginPath();c.moveTo(n[0],0);c.lineTo(n[0],n[1]);c.stroke();
+  for(const k of Object.keys(P).sort((a,b)=>P[b][2]-P[a][2])){const p=proj(P[k]),z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
+    c.fillStyle='#f4f4f2';c.fillRect(x-t,y-t,2*t,2*t);c.fillStyle='#111';c.beginPath();c.arc(x,y,r,0,7);c.fill()}}
 
-function drawFrame(){if(src.kind==='demo')renderDemo();else ctx.drawImage(src.el,0,0,src.W,src.H)}
 function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};return{f:(src.W/2)/Math.tan(cfg.fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
 function optsFor(){return src.kind==='demo'?{...cfg,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
 
 function loop(){requestAnimationFrame(loop);if(!src)return;
-  const live=src.kind==='cam'||src.kind==='video'||src.kind==='demo';
-  if(live?(paused&&!dirty):!dirty)return;
-  drawFrame();dirty=false;frames++;
+  let proc=dirty;
+  if(!paused){if(src.kind==='demo'){renderDemo();proc=true}else if(src.live&&(fresh||src.noRVFC))proc=true}
+  fresh=false;dirty=false;
+  if(proc){process();redraw=true}
+  if(redraw||(!paused&&src.live)){draw();redraw=false}}
+function process(){nproc++;
   if(assignIdx<0)for(const k of AK()){const t=tracks[k];if(!t)continue;const r=Core.refine(get,t.x,t.y,t.r,src.W,src.H);if(r)Object.assign(t,r,{ok:true});else t.ok=false}
   let m=null;if(assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok)){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),{...optsFor(),sides:sides()})}
   if(m){if(src.kind==='image')buf=[m];else{buf.push(m);while(buf.length>cfg.avg)buf.shift()}}
-  overlay();readout();
-  const now=performance.now();if(now-last>1000){last=now;frames=0}}
-
-function overlay(){const lw=Math.max(2,src.W/640);ctx.lineWidth=lw;ctx.font=`600 ${Math.round(lw*9)}px Inter,system-ui,sans-serif`;
-  const T=tracks;if(T.N){ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#ffe600';ctx.beginPath();ctx.moveTo(src.W/2,src.H);ctx.lineTo(T.N.x,T.N.y);ctx.stroke();ctx.setLineDash([])}
-  ctx.strokeStyle='#7d9bff';for(const s of sides())for(const e of['V','F']){const a=T[s+'C'],b=T[s+e];if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
-  for(const k of AK()){const t=T[k];if(!t)continue;ctx.strokeStyle=t.ok?'#3ee07f':'#ff4d40';ctx.beginPath();ctx.arc(t.x,t.y,t.r+lw*3,0,7);ctx.stroke();
-    ctx.fillStyle='rgba(0,0,0,.65)';const tw=ctx.measureText(k).width;ctx.fillRect(t.x+t.r+lw*4,t.y-lw*6,tw+lw*4,lw*11);ctx.fillStyle='#fff';ctx.fillText(k,t.x+t.r+lw*6,t.y+lw*3)}}
+  const now=performance.now();if(now-tfps>=1000){fps=Math.round(nproc*1000/(now-tfps));nproc=0;tfps=now}
+  if(now-tro>120||src.kind==='image'){tro=now;readout()}}
+function draw(){const v=vr(),k=cv.width/v.w,dpr=devicePixelRatio||1;ctx.imageSmoothingEnabled=view.z<4;
+  ctx.drawImage(src.el,v.x,v.y,v.w,v.h,0,0,cv.width,cv.height);
+  const P=(x,y)=>[(x-v.x)*k,(y-v.y)*k],lw=2*dpr,T=tracks;ctx.lineWidth=lw;ctx.font=`600 ${Math.round(12*dpr)}px Inter,system-ui,sans-serif`;
+  if(T.N){const a=P(src.W/2,src.H),b=P(T.N.x,T.N.y);ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#ffe600';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([])}
+  ctx.strokeStyle='#7d9bff';for(const s of sides())for(const e of['V','F']){const a=T[s+'C'],b=T[s+e];if(a&&b){const p=P(a.x,a.y),q=P(b.x,b.y);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
+  for(const key of AK()){const t=T[key];if(!t)continue;const p=P(t.x,t.y),r=t.r*k+lw*2;ctx.strokeStyle=t.ok?'#3ee07f':'#ff4d40';ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.stroke();
+    if(view.z>3){ctx.beginPath();ctx.moveTo(p[0]-4*dpr,p[1]);ctx.lineTo(p[0]+4*dpr,p[1]);ctx.moveTo(p[0],p[1]-4*dpr);ctx.lineTo(p[0],p[1]+4*dpr);ctx.stroke()}
+    const tw=ctx.measureText(key).width;ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(p[0]+r+lw,p[1]-8*dpr,tw+6*dpr,16*dpr);ctx.fillStyle='#fff';ctx.fillText(key,p[0]+r+lw+3*dpr,p[1]+4*dpr)}}
 
 const fmt=(v,d=2)=>v==null||isNaN(v)?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
 function stats(k){const a=buf.map(m=>m[k]),n=a.length,mean=a.reduce((s,v)=>s+v,0)/n,sd=n>1?Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/(n-1)):NaN;return{mean,sd}}
@@ -297,12 +343,13 @@ function readout(){const a=avgNow();$('nAvg').textContent=buf.length;
     const toe=a['toe'+s].mean,cam=a['cam'+s].mean;f('toe').textContent=fmt(toe)+'°';
     f('dir').textContent=Math.abs(toe)<0.005?'neutral':toe>0?'toe-in':'toe-out';f('dir').style.color=toe<-0.005?'var(--bad)':'var(--ink)';
     f('off').textContent=`${fmt(cfg.base*Math.tan(toe*Math.PI/180),3)} in over ${cfg.base} in`;
-    f('cam').textContent=`${fmt(cam)}° ${cam>=0?'out':'in'}${cfg.up==='legs'&&src.kind!=='demo'?' (avg)':''}`;
+    f('cam').textContent=`${fmt(cam)}° ${cam>=0?'out':'in'}${cfg.up==='legs'&&src&&src.kind!=='demo'&&sides().length===2?' (avg)':''}`;
     f('rng').textContent=a['rng'+s].mean.toFixed(2)+' m';f('sig').textContent=isNaN(a['toe'+s].sd)?'—':'±'+a['toe'+s].sd.toFixed(3)+'°'}
   $('tT').textContent=a&&a.toeL&&a.toeR?fmt(a.toeL.mean+a.toeR.mean)+'°':'—';glyph(a);
   const lost=src?AK().filter(k=>tracks[k]&&!tracks[k].ok):[];
   const cal=src&&src.kind!=='demo'&&cfg.calKey!==calKey()?` <b>Lens not calibrated for ${calKey()}</b>: toe can be off by tenths of a degree until you do (Settings).`:'';
-  $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+cal+(wl?' Screen kept awake.':'')}
+  const rate=src&&src.kind!=='image'&&!paused?` ${fps} fps.`:'';
+  $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+rate+cal+(wl?' Screen kept awake.':'')}
 function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--acc)"/></g>`;
   $('glyph').innerHTML=`<line x1="60" y1="4" x2="60" y2="92" stroke="var(--mut)" stroke-dasharray="4 4"/>${wh(22,tl)}${wh(98,-tr)}<text x="60" y="94" font-size="9" text-anchor="middle" fill="var(--mut)">×${X}</text>`}
 
@@ -315,8 +362,9 @@ $('bClr').onclick=()=>{recs=[];recTable()};
 $('bCopy').onclick=async()=>{if(!recs.length){msg('No positions recorded.');return}const csv='position,toe_left_deg,toe_right_deg,total_toe_deg,camber_left_deg,camber_right_deg\n'+recs.map((r,i)=>[i+1,r.toeL,r.toeR,r.toeL+r.toeR,r.camL,r.camR].map((v,j)=>j?(v==null||isNaN(v)?'':v.toFixed(3)):v).join(',')).join('\n');
   try{await navigator.clipboard.writeText(csv);msg('CSV copied.')}catch(e){msg('Copy was blocked by the browser.')}};
 
-const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels'];
-for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{const v=el.tagName==='SELECT'?el.value:parseFloat(el.value);if(el.tagName!=='SELECT'&&!(v>0)){el.value=cfg[k];return}cfg[k]=k==='avg'?Math.round(v):v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}}}
+const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res'];
+for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{const v=el.tagName==='SELECT'?el.value:parseFloat(el.value);if(el.tagName!=='SELECT'&&!(v>0)){el.value=cfg[k];return}
+  cfg[k]=k==='avg'?Math.round(v):v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam()}}
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
