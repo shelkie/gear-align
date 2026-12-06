@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.3">
+<meta name="build" content="2026-12-06.4">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -573,12 +573,18 @@ function userIce(){try{const a=JSON.parse(cfg.ice||'[]');return Array.isArray(a)
 const pcfg=()=>({debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},...userIce()]}});
 let watchT=null;
 // Report the link's progress, and give up with a reason after 20 s.
-function watchLink(conn,who){clearInterval(watchT);const t0=performance.now();
+// What the direct link tried: address kinds each side offered, and how far the checks got. Kept after a fallback.
+async function iceDiag(pc){try{const st=await pc.getStats(),L=new Set(),Rm=new Set(),P={};let errs=0;
+    st.forEach(r=>{const k=c=>c.candidateType+(String(c.address||c.ip||'').endsWith('.local')?'·mdns':'')+(c.protocol?'·'+c.protocol:'');
+      if(r.type==='local-candidate')L.add(k(r));if(r.type==='remote-candidate')Rm.add(k(r));if(r.type==='candidate-pair')P[r.state]=(P[r.state]||0)+1});
+    return `this device offered ${[...L].join(', ')||'nothing'}; the other offered ${[...Rm].join(', ')||'nothing'}; checks ${Object.entries(P).map(([k,v])=>v+' '+k).join(', ')||'none'}`}catch(e){return ''}}
+function watchLink(conn,who){clearInterval(watchT);const t0=performance.now();RM.diag='';
   watchT=setInterval(()=>{if(!RM.conn||RM.conn!==conn){clearInterval(watchT);return}if(conn.open){clearInterval(watchT);return}
     const pc=conn.peerConnection,ice=pc?pc.iceConnectionState:'not started',gat=pc?pc.iceGatheringState:'',sec=Math.round((performance.now()-t0)/1000);
-    if(sec<12)rmsg(`Linking to the ${who}… ${sec}s (network check: ${ice}${gat?', '+gat:''})`);
-    else if(who==='phone'){clearInterval(watchT);startRelayLaptop()}
-    else if(sec>=20){clearInterval(watchT);rmsg(`Could not open a direct link to the ${who} (network check: ${ice}). The relay works, but the two devices can't reach each other. Common causes: Wi-Fi with "client isolation" or a guest network, a VPN on either device, or Private Relay on the iPhone. Try the laptop on the phone's hotspot.`)}},500)}
+    if(pc)iceDiag(pc).then(d=>{if(d)RM.diag=d});
+    if(sec<20)rmsg(`Linking to the ${who}… ${sec}s (${ice}${gat?', '+gat:''}). ${RM.diag}`);
+    else if(who==='phone'){clearInterval(watchT);RM.lastDiag=`Direct link failed (${ice}): ${RM.diag||'no details'}.`;startRelayLaptop()}
+    else{clearInterval(watchT);RM.lastDiag=`Direct link from the laptop failed (${ice}): ${RM.diag||'no details'}.`;rmsg(RM.lastDiag)}},700)}
 function loadMqtt(){if(window.mqtt&&window.mqtt.connect)return Promise.resolve(true);return new Promise(res=>{const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';t.onload=()=>res(!!(window.mqtt&&window.mqtt.connect));t.onerror=()=>res(false);document.head.appendChild(t)})}
 async function mqConnect(subs,onMsg){if(!await loadMqtt())return null;const id='ga_'+Math.random().toString(36).slice(2,10);
   const c=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{clientId:id,clean:true,connectTimeout:8000,reconnectPeriod:3000});
@@ -643,7 +649,7 @@ async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return
   if(!RM.mq){rmsg('Could not load the relay library. Check the internet connection.');return}
   const hello=()=>{if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'hello',ice:cfg.ice||''}))};
   RM.mq.on('connect',()=>{hello();rmsg('Relay connected. Waiting for the phone…')});
-  RM.timers.push(setInterval(()=>{hello();if(RM.hb&&performance.now()-RM.hb>8000)rmsg('No word from the phone for a few seconds. Is it still sharing, with the screen on?');else if(RM.hb)rmsg('Connected to the phone through the relay (lower-resolution picture; measuring is unaffected).')},3000));
+  RM.timers.push(setInterval(()=>{hello();if(RM.hb&&performance.now()-RM.hb>8000)rmsg('No word from the phone for a few seconds. Is it still sharing, with the screen on?');else if(RM.hb)rmsg('Connected to the phone through the relay (lower-resolution picture; measuring is unaffected).'+(RM.lastDiag?' '+RM.lastDiag:''))},3000));
   if(src&&src.kind==='remote')src.el=rc}
 const fc=document.createElement('canvas'),fcx=fc.getContext('2d');let fbusy=false;
 let lastFrame=0;
