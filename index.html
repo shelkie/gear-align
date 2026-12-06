@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.4">
+<meta name="build" content="2026-12-06.5">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -544,10 +544,13 @@ for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&sr
 function applyCfg(k,v){const el=$('s_'+k);
   if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0||((k==='d1'||k==='d2')&&v===0))){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
   cfg[k]=v;el.value=v;save();buf=[];if(k==='wheels')held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
-function userIceOk(t){if(!t)return true;try{const a=JSON.parse(t);return Array.isArray(a)&&a.every(x=>x&&x.urls)}catch(e){return false}}
+function iceParse(t){t=(t||'').trim();if(!t)return[];try{const a=JSON.parse(t);if(Array.isArray(a))return a}catch(e){}
+  let u=t.slice(t.indexOf('['),t.lastIndexOf(']')+1);if(!u)return null;if(!u.includes('"'))u=u.replace(/'/g,'"');
+  u=u.replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g,'$1"$2":').replace(/,\s*([\]}])/g,'$1');try{const a=JSON.parse(u);return Array.isArray(a)?a:null}catch(e){return null}}
+function userIceOk(t){const a=iceParse(t);return!!a&&a.every(x=>x&&x.urls)}
 $('s_ice').value=cfg.ice||'';
-$('s_ice').onchange=()=>{const t=$('s_ice').value.trim();if(!userIceOk(t)){msg('That isn’t a valid iceServers array. Paste it exactly as your TURN provider shows it.');return}
-  cfg.ice=t;save();msg(t?'TURN servers saved. Reconnecting to try the direct video link…':'TURN servers cleared.');
+$('s_ice').onchange=()=>{let t=$('s_ice').value.trim();if(!userIceOk(t)){msg('That isn’t a valid iceServers array. Paste it exactly as your TURN provider shows it.');return}
+  t=t?JSON.stringify(iceParse(t)):'';$('s_ice').value=t;cfg.ice=t;save();msg(t?'TURN servers saved. Reconnecting to try the direct video link…':'TURN servers cleared.');
   if(RM.role==='laptop'&&RM.code){const L=link.get();if(L)link.set({...L,via:''});if(RM.via==='relay'&&RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'hello',ice:cfg.ice}));setTimeout(()=>connectTo(RM.code),1500)}};
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
