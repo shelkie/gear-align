@@ -3,134 +3,150 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: a shop instrument: exact, calm, legible at arm's length
-   IDEA: the readout console of an alignment rig
-   PICTURE: the live camera view with tracked targets, plus a top-view toe glyph
-   COLOUR and TYPE: cobalt title strip, white/black, pale cobalt zones; Space Grotesk + Inter
-   LAYOUT: strip, camera view, two wheel panels with total toe, recorded positions, settings */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0b0f,#e8ebf5);--mut:light-dark(#545a6a,#9aa3b8);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#cfd6ea,#2a3452);--co:#1240e0;--acc:light-dark(#1240e0,#8aa5ff);--ok:light-dark(#0a7a3e,#4fd08a);--bad:light-dark(#c2261b,#ff7a6e)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* VOICE: a cockpit instrument: dark, exact, calm, readable from a step away
+   IDEA: an avionics display page for the main gear (glass-cockpit EFIS)
+   PICTURE: the camera view as the display's main window, magenta centreline, cyan targets; QR card when idle
+   COLOUR and TYPE: near-black glass, white figures, cyan accent, magenta course line, amber caution; B612 + B612 Mono
+   LAYOUT: thin top bar, big camera window, instrument column of two wheel boxes and total toe, controls under the window */
+:root{color-scheme:dark;--bg:#06080b;--panel:#0d1117;--panel2:#121821;--line:#212a36;--ink:#eef3f8;--mut:#8a97a8;--cy:#38d9ff;--mg:#e35bff;--gr:#45e08a;--am:#ffb52e;--rd:#ff5d52}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,.num{font-family:"Space Grotesk",Inter,system-ui,sans-serif}
-button,select,input{font:inherit;font-size:16px;color:inherit}
-button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 B612,system-ui,sans-serif;overflow-x:clip}
+.num,.mono{font-family:"B612 Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;font-size:15px;color:inherit}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
 <style>
-.strip{background:var(--co);color:#fff;padding:12px max(4vw,14px);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between}
-.strip h1{margin:0;font-size:22px;font-weight:600;line-height:1.1}
-.strip p{margin:0;font-size:14px;opacity:.88}
-</style>
-<header class="strip"><h1>Main gear alignment</h1><p>Camera at the tail, looking forward · toe-in and top-out read positive</p></header>
-
-<style>
-.wrap{display:grid;gap:18px;padding:16px max(4vw,14px) 8px;max-width:1400px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
-@media (min-width:980px),(orientation:landscape) and (min-width:640px){.wrap{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}}
-.stage{position:relative;background:#0d0f14;border-radius:6px;display:flex;justify-content:center;align-items:center;min-height:220px;overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:10px max(3vw,14px);border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.01em}
+.top h1 span{color:var(--cy)}
+.top p{margin:0;font-size:13px;color:var(--mut)}
+.wrap{display:grid;gap:14px;padding:14px max(3vw,14px);max-width:1500px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
+@media (min-width:980px),(orientation:landscape) and (min-width:700px){.wrap{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}}
+.stage{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;display:flex;justify-content:center;align-items:center;min-height:260px;overflow:hidden}
 #cv{display:block;touch-action:none;cursor:crosshair}
-.zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
-.zoom button{min-width:44px;height:44px;padding:0 8px;border:0;border-radius:6px;background:rgba(10,13,24,.78);color:#fff;font-size:20px;font-weight:600;cursor:pointer}
-.zoom #zFit{font-size:14px}
-.prompt{position:absolute;left:10px;right:64px;top:10px;margin:0;max-width:520px;background:rgba(10,13,24,.82);color:#fff;border-radius:6px;padding:8px 12px;font-size:15px;text-align:center;pointer-events:none}
+.prompt{position:absolute;left:10px;right:64px;top:10px;max-width:520px;margin:0;background:rgba(6,8,11,.84);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;font-size:14px;pointer-events:none}
 .prompt:empty{display:none}
-.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.bar button,.btn{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--zone);border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;font-size:15px}
-.bar .pri{background:var(--co);border-color:var(--co);color:#fff}
-.bar button[aria-pressed=true]{outline:2px solid var(--acc)}
-.wsel{border:0;background:transparent;margin-left:6px;font-weight:600;min-height:40px;cursor:pointer}
-.remote{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 20px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:6px}
-.remote[hidden]{display:none}
-.remote h3{margin:0 0 4px;font-size:15px}.remote p{margin:0 0 8px;font-size:14px;color:var(--mut)}
-.remote button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--zone);border-radius:6px;cursor:pointer;font-size:15px}
-.rl{display:grid;gap:4px;font-size:14px;color:var(--mut);margin-bottom:8px}
-.rl input{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:600 20px "Space Grotesk",monospace;letter-spacing:.08em;text-transform:uppercase}
-.qr{background:#fff;padding:10px;border-radius:6px;width:max-content;margin-bottom:10px;color:#111;font:600 15px "Space Grotesk",monospace;letter-spacing:.06em;text-align:center}
-.qr svg{display:block;width:220px;height:220px}
+.zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.zoom button{min-width:44px;height:44px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:rgba(6,8,11,.84);color:var(--ink);font-size:20px;cursor:pointer}
+.zoom #zFit{font:13px "B612 Mono",monospace}
+.idle{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 40%,#101722 0,#000 70%)}
+.idle[hidden]{display:none}
+.stage.idling #cv,.stage.idling .zoom{display:none}
+.stage.idling .idle{position:relative;inset:auto;width:100%;min-height:min(520px,70vh)}
+.card{display:grid;grid-template-columns:auto minmax(0,300px);gap:18px 26px;align-items:center}
+@media (max-width:620px){.card{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}}
+.qr{background:#fff;padding:10px;border-radius:10px;line-height:0}
+.qr svg{display:block;width:clamp(170px,26vw,240px);height:auto;aspect-ratio:1}
 .qr[hidden]{display:none}
-.code{font:600 32px/1.2 "Space Grotesk",monospace;letter-spacing:.08em;margin-top:8px}
-.rstat{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0;font-size:14px;color:var(--mut)}
-.msg{margin:8px 0 0;font-size:14px;color:var(--mut);min-height:1.5em}
+.card h2{margin:0 0 6px;font-size:22px;line-height:1.15}
+.card p{margin:0 0 12px;color:var(--mut);font-size:14px}
+.card .code{font:700 15px "B612 Mono",monospace;color:var(--cy);letter-spacing:.06em;margin-bottom:14px}
+.alt{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:620px){.alt{justify-content:center}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.btn,.bar button,.alt button,.rec button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.btn:hover,.bar button:hover,.alt button:hover{border-color:#3a4758}
+.bar .pri{background:var(--cy);border-color:var(--cy);color:#00141b;font-weight:700}
+.bar button[aria-pressed=true]{border-color:var(--am);color:var(--am)}
+.bar .sp{flex:1}
+.wsel{border:0;background:transparent;margin-left:2px;font-weight:700;min-height:40px;cursor:pointer;color:var(--cy)}
+.wsel option{background:var(--panel)}
+.link{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--mut)}
+.link[hidden]{display:none}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--am);flex:none}
+.link.on .dot{background:var(--gr)}
+.link .mono{color:var(--cy)}
+.link button{min-height:36px;padding:0 12px;border:1px solid var(--line);background:transparent;border-radius:8px;cursor:pointer;font-size:13px;margin-left:auto}
+.msg{margin:8px 0 0;font-size:13px;color:var(--mut);min-height:1.5em}
 </style>
+<header class="top"><h1>Main gear <span>alignment</span></h1><p>Camera behind the tail, looking forward · toe-in and top-out read positive</p></header>
 <main class="wrap">
 <section aria-label="Camera">
-  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt">Choose a source below</p><div class="zoom"><button id="zOut" aria-label="Zoom out">−</button><button id="zFit" aria-label="Fit whole frame">1×</button><button id="zIn" aria-label="Zoom in">+</button></div></div>
+  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt"></p>
+    <div class="zoom"><button id="zOut" aria-label="Zoom out">−</button><button id="zFit" aria-label="Fit whole frame">1×</button><button id="zIn" aria-label="Zoom in">+</button></div>
+    <div class="idle" id="idle"><div class="card">
+      <div class="qr" id="qr"></div>
+      <div><h2 id="idleH">Scan with the phone’s camera</h2><p id="idleT">The phone becomes the camera on the mount; this screen shows the picture and the readings. It reconnects by itself after a reload.</p>
+        <div class="code" id="qrCode"></div>
+        <div class="alt"><button data-go="bCam">Use this device’s camera</button><button data-go="bDemo">Demo</button><button data-go="fileIn">Photo or video</button></div></div>
+    </div></div>
+  </div>
   <div class="bar">
-    <button id="bCam" class="pri">Live camera</button>
+    <button id="bAssign" class="pri">Assign targets</button>
+    <button id="bPause" aria-pressed="false">Freeze</button>
+    <label class="btn">Wheels<select id="s_wheels" class="wsel"><option value="both">Both</option><option value="L">Left only</option><option value="R">Right only</option></select></label>
+    <span class="sp"></span>
+    <button id="bCam">Camera</button>
     <label class="btn">Photo or video<input type="file" id="fileIn" accept="image/*,video/*" hidden></label>
     <button id="bDemo">Demo</button>
-    <button id="bAssign">Assign targets</button>
-    <button id="bPause" aria-pressed="false">Freeze</button>
-    <button id="bRemote" aria-expanded="false">Remote view</button>
-    <label class="btn">Wheels<select id="s_wheels" class="wsel"><option value="both">Both</option><option value="L">Left only</option><option value="R">Right only</option></select></label>
   </div>
-  <div class="remote" id="rP" hidden>
-    <div><h3>On the phone (camera)</h3><p>Easiest: scan the laptop’s QR code with this phone’s camera. Or start the live camera, share, and type the code on the laptop.</p><button id="rShare">Share this camera</button><div class="code" id="rCode"></div></div>
-    <div><h3>On the laptop</h3><button id="rQRb" style="margin-bottom:10px">Show QR code for the phone</button><div id="rQR" class="qr" hidden></div><label class="rl">Code shown on the phone<input id="rIn" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD EFGH"></label><button id="rView">Connect</button></div>
-    <p class="rstat"><span id="rStat">Both devices need internet for the first handshake; after that the picture goes directly between them.</span> <button id="rStop">Disconnect</button></p>
-  </div>
+  <div class="link" id="linkRow" hidden><span class="dot"></span><span id="rStat"></span><span class="mono" id="rCode"></span><button id="rStop">Disconnect</button></div>
   <p class="msg" id="msg" aria-live="polite"></p>
 </section>
 
 <style>
 .wheels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.wheel{background:var(--zone);border-radius:6px;padding:12px 14px}
-.wheel h2{margin:0 0 2px;font-size:15px;font-weight:600;color:var(--mut)}
-.num{font-size:clamp(32px,5vw,46px);font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
-.dir{display:block;font-size:14px;font-weight:600}
-.off{font-size:13px;color:var(--mut);white-space:nowrap}
-.wheel dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:10px 0 0;font-size:14px}
-.wheel dt{color:var(--mut)}.wheel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.total{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
-.total b{font-family:"Space Grotesk",Inter,sans-serif;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.total span{display:block;font-size:13px;color:var(--mut)}
-#glyph{width:120px;height:96px}
-.status{font-size:13px;color:var(--mut);margin:10px 0 0}
-.status b{color:var(--bad);font-weight:600}
+.wheel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.wheel h2{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--mut)}
+.wheel .num{font-size:clamp(30px,4.4vw,42px);font-weight:700;line-height:1;white-space:nowrap}
+.dir{display:block;margin-top:6px;font-size:13px;font-weight:700;color:var(--cy)}
+.off{display:block;font:12px "B612 Mono",monospace;color:var(--mut);white-space:nowrap}
+.wheel dl{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.wheel dt{color:var(--mut)}.wheel dd{margin:0;text-align:right;font-family:"B612 Mono",monospace;white-space:nowrap}
+.total{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px;align-items:center;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.total b{font:700 30px/1 "B612 Mono",monospace;white-space:nowrap}
+.total span{display:block;font-size:12px;color:var(--mut);margin-top:6px}
+#glyph{width:110px;height:90px}
+.status{font-size:13px;color:var(--mut);margin:12px 0 0}
+.status b{color:var(--am);font-weight:700}
 .rec{margin-top:16px}
-.rec h2{font-size:17px;margin:0 0 6px}
-.rec .bar{margin:0 0 8px}
-table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.rec h2{font-size:15px;margin:0 0 8px}
+.rec .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font:13px "B612 Mono",monospace}
+th,td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-family:B612,sans-serif;font-weight:400;color:var(--mut)}
 th:first-child,td:first-child{text-align:left}
-tfoot td{font-weight:600;border-bottom:0}
-.empty{font-size:14px;color:var(--mut);margin:4px 0}
+tfoot td{font-weight:700;border-bottom:0;color:var(--cy)}
+.empty{font-size:13px;color:var(--mut);margin:4px 0}
+.scroll{overflow-x:auto}
 </style>
 <section aria-label="Readout">
   <div class="wheels">
     <div class="wheel" id="wL"><h2>Left main</h2><div class="num" data-f="toe">—</div><span class="dir" data-f="dir">toe</span><span class="off" data-f="off"></span>
-      <dl><dt>Camber, top</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
+      <dl><dt>Camber</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
     <div class="wheel" id="wR"><h2>Right main</h2><div class="num" data-f="toe">—</div><span class="dir" data-f="dir">toe</span><span class="off" data-f="off"></span>
-      <dl><dt>Camber, top</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
+      <dl><dt>Camber</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
   </div>
-  <div class="total"><div><b id="tT">—</b><span>total toe (left + right), averaged over <i id="nAvg">0</i> frames</span></div>
+  <div class="total"><div><b id="tT">—</b><span>Total toe, left + right · <i id="nAvg">0</i> frames averaged</span></div>
     <svg id="glyph" viewBox="0 0 120 96" role="img" aria-label="Top view of main wheels, toe exaggerated 40 times"></svg></div>
   <p class="status" id="status"></p>
   <div class="rec">
     <h2>Rolled positions</h2>
-    <div class="bar"><button id="bRec">Record position</button><button id="bCopy">Copy CSV</button><button id="bClr">Clear</button></div>
-    <div id="recs"><p class="empty">Record a reading, roll the airplane a quarter turn of the wheels, record again. Three or four positions average out rotor runout.</p></div>
+    <div class="row"><button id="bRec">Record position</button><button id="bCopy">Copy CSV</button><button id="bClr">Clear</button></div>
+    <div id="recs"></div>
   </div>
 </section>
 </main>
 
 <style>
-.more{max-width:1400px;margin:0 auto;padding:0 max(4vw,14px) 40px;display:grid;gap:10px}
-details{border:1px solid var(--line);border-radius:6px;padding:0 14px}
-summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:4px 0 16px}
-.form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
-.form input,.form select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.more{max-width:1500px;margin:0 auto;padding:0 max(3vw,14px) 40px;display:grid;gap:10px}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weight:700}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding:4px 0 16px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.form input,.form select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-family:"B612 Mono",monospace}
 .cal{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
-.cal button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--zone);border-radius:6px;cursor:pointer}
-.help{padding:0 0 14px;font-size:15px;max-width:75ch}
-.help li{margin:4px 0}
+.cal button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;cursor:pointer}
+.help{padding:0 0 14px 18px;font-size:14px;max-width:80ch;color:#c9d3de}
+.help li{margin:6px 0}
 </style>
 <div class="more">
-<details id="setD"><summary>Settings</summary>
+<details id="setD" class="sheet"><summary>Settings</summary>
   <div class="form">
     <label>Left L: corner to top target (mm)<input type="number" step="0.1" id="s_hL"></label>
     <label>Left L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lL"></label>
@@ -147,7 +163,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <div class="cal"><label style="flex:1">Taped distance, camera lens to corner target (left L, or the only L in use) (mm)<input type="number" id="calD"></label><button id="bCal">Set field of view</button></div>
   </div>
 </details>
-<details><summary>Setup notes</summary>
+<details class="sheet"><summary>Setup notes</summary>
   <ol class="help">
     <li>Mount the phone on the centreline behind the tail, landscape, both L's and the nose dot in frame. Either turn rotation lock off so the page turns with the phone, or leave it on and set Picture rotation in Settings until the floor is at the bottom of the picture. Lens calibration is kept separately for portrait and landscape.</li>
     <li>Targets: solid black circles about 50 mm across on white tabs at least 90 mm square, each tab facing the camera. A circle lying flat in the wheel plane is seen almost edge-on and will track badly.</li>
@@ -256,7 +272,7 @@ let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
 function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
-function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};$('idle').hidden=true;$('stage').classList.remove('idling');tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
   else if(kind!=='remote'&&kind!=='image'){const L=link.get();if(L&&L.role==='phone'&&L.code)setTimeout(()=>share(L.code),0)}}
 // Orientation: follow the camera's frame size as the phone turns, and optionally rotate the picture 90° (for rotation lock).
 function orient(force){if(!src||!src.live)return;const rw=src.live.videoWidth,rh=src.live.videoHeight;if(!rw||!rh)return;const rot=+cfg.rot||0;
@@ -270,7 +286,7 @@ function watchFrames(v){if('requestVideoFrameCallback' in v){const cb=()=>{fresh
 function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight,dpr=devicePixelRatio||1;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;
   const h=w*H/W;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);redraw=true}
 addEventListener('resize',fit);
-function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='Choose a source below';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';$('prompt').textContent=t}
+function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';$('prompt').textContent=t}
 function setPaused(p){paused=p;$('bPause').setAttribute('aria-pressed',String(p));if(!src||src.kind==='remote')return;
   if(src.live){if(p){fz.width=src.W;fz.height=src.H;fzc.drawImage(src.feed||src.live,0,0,src.W,src.H);src.el=fz;if(src.kind==='video')src.live.pause()}else{src.el=src.feed||src.live;if(src.kind==='video')src.live.play()}}
   dirty=true;redraw=true}
@@ -283,7 +299,7 @@ async function startCam(){
     setSrc('cam',v,v.videoWidth,v.videoHeight,{stream:st,live:v});watchFrames(v);
     const s=st.getVideoTracks()[0].getSettings?st.getVideoTracks()[0].getSettings():{};
     msg(`Live camera ${v.videoWidth}×${v.videoHeight}${s.frameRate?' at '+Math.round(s.frameRate)+' fps':''}. Lock focus if your phone allows it.`)}
-  catch(e){msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}}
+  catch(e){if(!src)idle();msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}}
 $('bCam').onclick=()=>{if(cfg.up==='sensor')enableTilt();if(RM.role==='laptop'){RM.leave();link.clear()}startCam()};
 $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='laptop'){RM.leave();link.clear()}stop();const url=URL.createObjectURL(f);
   if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url,live:v});watchFrames(v);msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
@@ -375,9 +391,9 @@ function draw(){const v=vr(),k=cv.width/v.w,dpr=devicePixelRatio||1;ctx.imageSmo
   if(eW&&eH){const ex=eW/src.W,ey=eH/src.H;ctx.drawImage(src.el,v.x*ex,v.y*ey,v.w*ex,v.h*ey,0,0,cv.width,cv.height)}
   else{ctx.fillStyle='#0d0f14';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='#9aa3b8';ctx.font=`${Math.round(14*dpr)}px Inter,system-ui,sans-serif`;ctx.fillText('Waiting for the picture from the phone…',16*dpr,cv.height/2)}
   const P=(x,y)=>[(x-v.x)*k,(y-v.y)*k],lw=2*dpr,T=tracks;ctx.lineWidth=lw;ctx.font=`600 ${Math.round(12*dpr)}px Inter,system-ui,sans-serif`;
-  if(T.N){const a=P(src.W/2,src.H),b=P(T.N.x,T.N.y);ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#ffe600';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([])}
-  ctx.strokeStyle='#7d9bff';for(const s of sides())for(const e of['V','F']){const a=T[s+'C'],b=T[s+e];if(a&&b){const p=P(a.x,a.y),q=P(b.x,b.y);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
-  for(const key of AK()){const t=T[key];if(!t)continue;const p=P(t.x,t.y),r=t.r*k+lw*2;ctx.strokeStyle=t.ok?'#3ee07f':'#ff4d40';ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.stroke();
+  if(T.N){const a=P(src.W/2,src.H),b=P(T.N.x,T.N.y);ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#e35bff';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([])}
+  ctx.strokeStyle='#38d9ff';for(const s of sides())for(const e of['V','F']){const a=T[s+'C'],b=T[s+e];if(a&&b){const p=P(a.x,a.y),q=P(b.x,b.y);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
+  for(const key of AK()){const t=T[key];if(!t)continue;const p=P(t.x,t.y),r=t.r*k+lw*2;ctx.strokeStyle=t.ok?'#45e08a':'#ff5d52';ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.stroke();
     if(view.z>3){ctx.beginPath();ctx.moveTo(p[0]-4*dpr,p[1]);ctx.lineTo(p[0]+4*dpr,p[1]);ctx.moveTo(p[0],p[1]-4*dpr);ctx.lineTo(p[0],p[1]+4*dpr);ctx.stroke()}
     const tw=ctx.measureText(key).width;ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(p[0]+r+lw,p[1]-8*dpr,tw+6*dpr,16*dpr);ctx.fillStyle='#fff';ctx.fillText(key,p[0]+r+lw+3*dpr,p[1]+4*dpr)}}
 
@@ -389,7 +405,7 @@ function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
     w.style.opacity=sides().includes(s)?'':'.4';
     if(!a||!a['toe'+s]){for(const n of['toe','cam','rng','sig'])f(n).textContent='—';f('dir').textContent='toe';f('off').textContent='';continue}
     const toe=a['toe'+s].mean,cam=a['cam'+s].mean;f('toe').textContent=fmt(toe)+'°';
-    f('dir').textContent=Math.abs(toe)<0.005?'neutral':toe>0?'toe-in':'toe-out';f('dir').style.color=toe<-0.005?'var(--bad)':'var(--ink)';
+    f('dir').textContent=Math.abs(toe)<0.005?'neutral':toe>0?'toe-in':'toe-out';f('dir').style.color=toe<-0.005?'var(--am)':'var(--cy)';
     f('off').textContent=`${fmt(cfg.base*Math.tan(toe*Math.PI/180),3)} in over ${cfg.base} in`;
     f('cam').textContent=`${fmt(cam)}° ${cam>=0?'out':'in'}${cfg.up==='legs'&&src&&src.kind!=='demo'&&sides().length===2?' (avg)':''}`;
     f('rng').textContent=a['rng'+s].mean.toFixed(2)+' m';f('sig').textContent=a['toe'+s].sd==null||isNaN(a['toe'+s].sd)?'—':'±'+a['toe'+s].sd.toFixed(3)+'°'}
@@ -404,7 +420,7 @@ function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
   $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+rate+tl+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote')$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
   pushState()}
-function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--acc)"/></g>`;
+function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--cy)"/></g>`;
   $('glyph').innerHTML=`<line x1="60" y1="4" x2="60" y2="92" stroke="var(--mut)" stroke-dasharray="4 4"/>${wh(22,tl)}${wh(98,-tr)}<text x="60" y="94" font-size="9" text-anchor="middle" fill="var(--mut)">×${X}</text>`}
 
 function recTable(){if(!recs.length){$('recs').innerHTML='<p class="empty">Record a reading, roll the airplane so the wheels turn a quarter, record again. Three or four positions average out rotor runout.</p>';return}
@@ -432,11 +448,11 @@ $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter
 const RM={peer:null,conn:null,call:null,role:null,state:null,lastRecs:'',lastMsg:'',mq:null,code:'',via:'',hb:0,timers:[]};
 const rc=document.createElement('canvas'),rctx=rc.getContext('2d');rc.width=0;rc.height=0;
 const rv=document.createElement('video');rv.playsInline=true;rv.muted=true;rv.autoplay=true;
-const rmsg=t=>{$('rStat').textContent=t};
+const rmsg=t=>{$('rStat').textContent=t;const r=$('linkRow');r.hidden=!RM.role;r.classList.toggle('on',typeof RM.linked==='function'&&RM.linked())};
 RM.linked=()=>RM.via==='relay'?!!(RM.mq&&RM.mq.connected):!!(RM.conn&&RM.conn.open);
 const TOP=d=>`gearalign/${RM.code}/${d}`;
 RM.send=o=>{try{if(RM.via==='relay'){if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP(RM.role==='phone'?'p2l':'l2p'),JSON.stringify(o))}else if(RM.conn&&RM.conn.open)RM.conn.send(o)}catch(e){}};
-RM.leave=()=>{clearInterval(watchT);RM.timers.forEach(clearInterval);RM.timers=[];try{RM.mq&&RM.mq.end(true)}catch(e){}RM.mq=null;RM.via='';RM.code='';for(const x of[RM.call,RM.conn])try{x&&x.close()}catch(e){}try{RM.peer&&RM.peer.destroy()}catch(e){}
+RM.leave=()=>{clearInterval(watchT);$('linkRow').hidden=true;RM.timers.forEach(clearInterval);RM.timers=[];try{RM.mq&&RM.mq.end(true)}catch(e){}RM.mq=null;RM.via='';RM.code='';for(const x of[RM.call,RM.conn])try{x&&x.close()}catch(e){}try{RM.peer&&RM.peer.destroy()}catch(e){}
   const wasLaptop=RM.role==='laptop';RM.peer=RM.conn=RM.call=RM.state=null;RM.role=null;RM.lastRecs='';$('rCode').textContent='';
   if(wasLaptop&&src&&src.kind==='remote'){stop();tracks={};prompt();readout()}};
 function loadPeer(){if(window.Peer)return Promise.resolve(true);return new Promise(res=>{const sc2=document.createElement('script');sc2.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc2.onload=()=>res(!!window.Peer);sc2.onerror=()=>res(false);document.head.appendChild(sc2)})}
@@ -455,11 +471,9 @@ async function mqConnect(subs,onMsg){if(!await loadMqtt())return null;const id='
   c.on('connect',()=>c.subscribe(subs));c.on('message',onMsg);return c}
 const dec=new TextDecoder();
 function newCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(8));let c='';for(const x of r)c+=A[x%A.length];return c}
-$('bRemote').onclick=()=>{const p=$('rP');p.hidden=!p.hidden;$('bRemote').setAttribute('aria-expanded',String(!p.hidden))};
 const LK='gearAlignLink',link={get(){try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}},set(o){try{localStorage.setItem(LK,JSON.stringify(o))}catch(e){}},clear(){try{localStorage.removeItem(LK)}catch(e){}}};
 const pretty=c=>c.slice(0,4)+' '+c.slice(4);
-$('rStop').onclick=()=>{link.clear();RM.leave();rmsg('Disconnected, and the saved code is forgotten.')};
-$('rShare').onclick=()=>share();
+$('rStop').onclick=()=>{link.clear();RM.leave();rmsg('');msg('Disconnected. The pairing is forgotten.');if(src&&src.kind==='remote')stop();idle()};
 // Phone: share under a code, reusing the saved one so a reloaded laptop finds it again.
 async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rmsg('Start the live camera (or Demo) on this phone first.');return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
@@ -469,23 +483,27 @@ async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rms
   if(RM.role!=='phone'||RM.code!==c)return;
   RM.timers.push(setInterval(phoneRelayTick,250));
   const mk=()=>{if(RM.role!=='phone'||RM.code!==c)return;try{RM.peer&&RM.peer.destroy()}catch(e){}const pr=new Peer('gearalign-'+c,PCFG);RM.peer=pr;
-    pr.on('open',()=>{if(!RM.linked())rmsg('Sharing. Waiting for the laptop: open the same address there, tap Remote view and enter this code.')});
+    pr.on('open',()=>{if(!RM.linked())rmsg('Sharing with the laptop. Waiting for it to connect.')});
     pr.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;watchLink(conn,'laptop');
       conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';rmsg('Laptop connected directly.');sendStream();pushState(true)});conn.on('data',onCmd);
       conn.on('close',()=>{if(RM.conn===conn&&RM.via!=='relay'){RM.conn=null;RM.via='';try{RM.call&&RM.call.close()}catch(e){}RM.call=null;rmsg('Laptop disconnected. Still sharing under the same code.')}})});
     pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}});
     pr.on('error',e=>{if(e.type==='unavailable-id'){setTimeout(mk,3000);return}if(!RM.linked())rmsg('Connection problem: '+(e.type||e))})};
-  mk();rmsg('Sharing. Waiting for the laptop…')}
+  mk();rmsg('Sharing with the laptop. Waiting for it to connect.')}
+function pageUsable(){return/^https?:$/.test(location.protocol)&&window.top===window}
+function idle(){const box=$('idle');if(src){box.hidden=true;$('stage').classList.remove('idling');return}box.hidden=false;$('stage').classList.add('idling');
+  if(!pageUsable()){$('qr').hidden=true;$('qrCode').textContent='';$('idleH').textContent='Try the demo, or open a photo';$('idleT').textContent='The live camera and the phone-to-laptop link only work when the app is opened from its own web address.';return}
+  const Lk=link.get();if(RM.role==='phone'||(Lk&&Lk.role==='phone')){$('qr').hidden=true;$('qrCode').textContent='';$('idleH').textContent='Starting the camera…';$('idleT').textContent='If it doesn’t start, tap “Use this device’s camera”. The laptop reconnects by itself.';return}
+  $('idleH').textContent='Scan with the phone’s camera';$('idleT').textContent='The phone becomes the camera on the mount; this screen shows the picture and the readings. It reconnects by itself after a reload.';
+  if(RM.role!=='laptop'){const L=link.get();connectTo(L&&L.role==='laptop'&&/^[A-Z0-9]{8}$/.test(L.code||'')?L.code:newCode())}
+  drawQR(RM.code)}
+async function drawQR(c){const box=$('qr');box.hidden=false;if(!await loadQR()){box.hidden=true;$('qrCode').textContent='Could not load the QR code. Check the internet connection.';return}
+  if(RM.code!==c||src)return;const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'#pair-'+c);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrCode').textContent='Code '+pretty(c)}
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>$(b.dataset.go).click();
 function loadQR(){if(window.qrcode)return Promise.resolve(true);return new Promise(res=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';t.onload=()=>res(!!window.qrcode);t.onerror=()=>res(false);document.head.appendChild(t)})}
-$('rQRb').onclick=async()=>{if(!/^https?:/.test(location.protocol)){rmsg('Open the app from its web address to pair by QR code.');return}
-  if(!await loadQR()){rmsg('Could not load the QR code library. Check the internet connection.');return}
-  const c=newCode(),url=location.origin+location.pathname+'#pair-'+c,q=qrcode(0,'M');q.addData(url);q.make();
-  const box=$('rQR');box.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});const t=document.createElement('div');t.textContent=pretty(c);box.appendChild(t);box.hidden=false;
-  connectTo(c);rmsg('Scan the QR code with the phone’s camera and open the link. This laptop connects as soon as the phone starts sharing.')};
-$('rView').onclick=()=>{const c=$('rIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){rmsg('Enter the 8-character code shown on the phone.');return}connectTo(c)};
 // Laptop: connect, remember the code and the route that worked, and keep retrying until the phone is back.
 async function connectTo(c){const saved=link.get(),via=saved&&saved.role==='laptop'?saved.via||'':'';
-  RM.leave();RM.role='laptop';RM.code=c;link.set({role:'laptop',code:c,via});$('rIn').value=pretty(c);
+  RM.leave();RM.role='laptop';RM.code=c;link.set({role:'laptop',code:c,via});
   if(via==='relay'){startRelayLaptop();return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
   if(RM.role!=='laptop'||RM.code!==c)return;
@@ -529,7 +547,7 @@ function onCmd(m){if(!m||typeof m!=='object')return;
   else if(m.t==='cfg'&&m.cfg&&typeof m.cfg==='object'){for(const k of F)if(k in m.cfg&&m.cfg[k]!==cfg[k])applyCfg(k,m.cfg[k])}
   else if(m.t==='cal'&&+m.d>0){$('calD').value=+m.d;$('bCal').onclick()}
   setTimeout(()=>pushState(true),30)}
-function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;$('rQR').hidden=true;
+function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
   if(m.cfg)for(const k of F){if(!(k in m.cfg))continue;const el=$('s_'+k);cfg[k]=m.cfg[k];if(document.activeElement!==el)el.value=cfg[k]}
   if(m.W>0&&m.H>0&&(!src||src.kind!=='remote'||src.W!==m.W||src.H!==m.H)){stop();setSrc('remote',RM.via==='relay'?rc:rv,m.W,m.H,{});if(RM.via!=='relay')rv.play().catch(()=>{})}
   if(!src||src.kind!=='remote')return;
@@ -540,10 +558,11 @@ function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;$
 
 recTable();fit();readout();requestAnimationFrame(loop);
 {const pm=/^#pair-([A-Z0-9]{8})$/.exec(location.hash);if(pm){link.set({role:'phone',code:pm[1],src:'cam'});try{history.replaceState(null,'',location.pathname)}catch(e){}}}
-{const L=link.get();if(L&&/^[A-Z0-9]{8}$/.test(L.code||'')){$('rP').hidden=false;$('bRemote').setAttribute('aria-expanded','true');
+{const L=link.get();if(L&&/^[A-Z0-9]{8}$/.test(L.code||'')){
   if(L.role==='laptop')connectTo(L.code);
   else if(L.role==='phone'){$('rCode').textContent=pretty(L.code);rmsg('Resuming: starting the camera to share under the same code…');
-    if(L.src==='demo')$('bDemo').onclick();else startCam().then(()=>{if(!src)rmsg('Tap Live camera to resume sharing under the same code.')})}}}
+    if(L.src==='demo')$('bDemo').onclick();else startCam().then(()=>{if(!src)rmsg('Tap “Use this device’s camera” to resume sharing.')})}}}
+idle();
 }
 </script>
 </body></html>
