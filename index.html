@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-05.11">
+<meta name="build" content="2026-12-05.12">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -31,6 +31,8 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
 .stale .wheel .num,.stale .wheel dd,.stale .total b{color:#5d6876}
 .stale .wheel h2::after,.stale .total span::before{content:'Held: tracking lost · ';color:var(--rd)}
 .stale .wheel h2::after{content:' · held'}
+.stale.avg .total span::before{content:'Averaging new frames · ';color:var(--am)}
+.stale.avg .wheel h2::after{content:' · averaging';color:var(--am)}
 .wrap{display:grid;gap:14px;padding:14px max(3vw,14px);max-width:1500px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
 @media (min-width:980px),(orientation:landscape) and (min-width:700px){.wrap{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}}
 .stage{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;display:flex;justify-content:center;align-items:center;min-height:260px;overflow:hidden}
@@ -42,7 +44,8 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
 .zoom #zFit{font:13px "B612 Mono",monospace}
 .idle{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 40%,#101722 0,#000 70%)}
 .idle[hidden]{display:none}
-.tapT{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:10px;background:var(--am);color:#1a1000;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.tapT{position:absolute;inset:0;width:100%;border:0;background:rgba(6,8,11,.62);color:var(--am);font:700 clamp(18px,3vw,26px)/1.3 B612,sans-serif;cursor:pointer;padding:20px;text-align:center}
+.tapT span{display:block;font-size:14px;font-weight:400;color:var(--ink);margin-top:8px}
 .tapT[hidden]{display:none}
 .stage.idling #cv,.stage.idling .zoom{display:none}
 .stage.idling .idle{position:relative;inset:auto;width:100%;min-height:min(520px,70vh)}
@@ -75,7 +78,7 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
 <header class="top"><h1>Main gear <span>alignment</span></h1><button id="upd" class="upd" hidden>New version available. Update</button><p>Camera behind the tail, looking forward · <span class="mono" id="ver"></span></p></header>
 <main class="wrap">
 <section aria-label="Camera">
-  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt"></p><button class="tapT" id="tapT" hidden>Tap to turn on the tilt sensor</button>
+  <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt"></p><button class="tapT" id="tapT" hidden>Tap anywhere to turn on the tilt sensor<span>iPhone asks for this after every reload</span></button>
     <div class="zoom"><button id="zOut" aria-label="Zoom out">−</button><button id="zFit" aria-label="Fit whole frame">1×</button><button id="zIn" aria-label="Zoom in">+</button></div>
     <div class="idle" id="idle"><div class="card">
       <div class="qr" id="qr"></div>
@@ -289,6 +292,7 @@ const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
 const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N1','N2',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
 const save=()=>{try{localStorage.setItem('gearAlignCfg',JSON.stringify(cfg))}catch(e){}};
+if(!cfg.tiltV){cfg.up='sensor';cfg.tiltV=1;save()}
 const DEMO={W:3840,H:2160,fov:68,h:300,l:600,off:200,truth:{toeL:-0.15,toeR:-0.10,camL:0.60,camR:0.90}};
 DEMO.f=(DEMO.W/2)/Math.tan(DEMO.fov*Math.PI/360);
 const dc=document.createElement('canvas');dc.width=DEMO.W;dc.height=DEMO.H;const dctx=dc.getContext('2d');
@@ -296,8 +300,12 @@ let src=null,tracks={},assignIdx=-1,paused=false,dirty=false,fresh=false,redraw=
 const view={z:1,cx:0,cy:0};
 const msg=t=>{$('msg').textContent=t};
 // Read only the small window around a target: the full frame is never copied to the CPU.
-const get=(x0,y0,w,h)=>{if(sc.width<w)sc.width=w;if(sc.height<h)sc.height=h;sctx.drawImage(src.el,x0,y0,w,h,0,0,w,h);
-  const d=sctx.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];return g};
+// Copy the frame out of the camera once per processed frame (on iPhone each copy from a video can cost a whole-frame
+// conversion), then read every target's window from that copy.
+let grabbed=false;
+function grabFrame(){if(sc.width!==src.W||sc.height!==src.H){sc.width=src.W;sc.height=src.H}sctx.drawImage(src.el,0,0,src.W,src.H);grabbed=true}
+const get=(x0,y0,w,h)=>{if(!grabbed)grabFrame();
+  const d=sctx.getImageData(x0,y0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<g.length;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];return g};
 
 let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
@@ -371,7 +379,7 @@ cv.addEventListener('pointerup',ptrUp);cv.addEventListener('pointercancel',ptrUp
 cv.addEventListener('wheel',e=>{if(!src)return;e.preventDefault();const p=toSrc(e.clientX,e.clientY);zoomAt(view.z*Math.exp(-e.deltaY*0.002),p[0],p[1],e.clientX,e.clientY)},{passive:false});
 function tap(clientX,clientY){if(!src)return;const[x,y]=toSrc(clientX,clientY),s=vr().w/cv.getBoundingClientRect().width;
   if(src.kind==='remote'){RM.send({t:'tap',x,y,s});return}tapAt(x,y,s)}
-function tapAt(x,y,s){if(!src||assignIdx<0)return;
+function tapAt(x,y,s){if(!src||assignIdx<0)return;grabbed=false;
   const t=Core.findBlob(get,x,y,Math.max(30,Math.round(40*s)),src.W,src.H);
   if(!t){msg('No round dark target found there. Tap closer to it, or zoom in.');return}
   tracks[AK()[assignIdx]]={...t,ok:true};assignIdx++;
@@ -462,7 +470,7 @@ function planeGeom(m,c){if(!m||!m.N1||!m.up)return null;const d=(a,b)=>a[0]*b[0]
   const ribs=[];for(let a=Math.ceil(a0/1000)*1000;a<=a1;a+=1000){const p=pr(P(a,b0)),q=pr(P(a,b1));if(p&&q)ribs.push([p,q])}
   const t0=a0/span,t1=a1/span,L=t=>pr([N2[0]+t*(m.N1[0]-N2[0]),N2[1]+t*(m.N1[1]-N2[1]),N2[2]+t*(m.N1[2]-N2[2])]);return{poly,ribs,axis:[L(t0),L(t1)]}}
 const minFrames=()=>src&&src.kind==='image'?1:Math.min(cfg.avg,15);
-function process(){nproc++;
+function process(){nproc++;grabbed=false;
   if(assignIdx<0)track();
   const allOk=assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok);if(!allOk&&src.kind!=='image')buf=[];
   const lostNow=AK().filter(k=>tracks[k]&&!tracks[k].ok).join(',');if(lostNow!==lastLost){lastLost=lostNow;prompt()}
@@ -493,8 +501,8 @@ function stats(k){const a=buf.map(m=>m[k]),n=a.length,mean=a.reduce((s,v)=>s+v,0
 function avgNow(){if(!buf.length||buf.length<minFrames())return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR','camOff'])if(buf[0][k]!==undefined)o[k]=stats(k);return o}
 let held=null;
 // What to show: live averages; or, while tracking is broken after a good run, the last good values marked as held.
-function dispA(){const live=avgNow();if(live){held=live;return{a:live,stale:false}}if(held&&src&&AK().every(k=>tracks[k]))return{a:held,stale:true};return{a:null,stale:false}}
-function readout(a,n=buf.length,stale){if(a===undefined){const d=dispA();a=d.a;stale=d.stale}$('rd').classList.toggle('stale',!!stale&&!!a);$('nAvg').textContent=n;
+function dispA(){const live=avgNow();if(live){held=live;return{a:live,stale:''}}if(held&&src&&AK().every(k=>tracks[k]))return{a:held,stale:AK().every(k=>tracks[k].ok)?'avg':'lost'};return{a:null,stale:''}}
+function readout(a,n=buf.length,stale){if(a===undefined){const d=dispA();a=d.a;stale=d.stale}$('rd').classList.toggle('stale',!!stale&&!!a);$('rd').classList.toggle('avg',stale==='avg'&&!!a);$('nAvg').textContent=n;
   for(const s of['L','R']){const w=$('w'+s),f=n=>w.querySelector(`[data-f=${n}]`);
     w.style.opacity=sides().includes(s)?'':'.4';
     if(!a||!a['toe'+s]){for(const n of['toe','cam','rng','sig'])f(n).textContent='—';f('dir').textContent='toe';f('off').textContent='';continue}
@@ -532,7 +540,7 @@ const F=['dL','dCL','d1','d2','hL','lL','hR','lR','leg','fov','up','avg','base',
 for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&src.kind==='remote'){RM.send({t:'cfg',cfg:{[k]:el.tagName==='SELECT'?el.value:parseFloat(el.value)}});return}applyCfg(k,el.value)}}
 function applyCfg(k,v){const el=$('s_'+k);
   if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0||((k==='d1'||k==='d2')&&v===0))){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
-  cfg[k]=v;el.value=v;save();buf=[];held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
+  cfg[k]=v;el.value=v;save();buf=[];if(k==='wheels')held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
@@ -657,7 +665,7 @@ function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
   tracks=m.tracks&&typeof m.tracks==='object'?m.tracks:{};geom=m.geom&&Array.isArray(m.geom.poly)?m.geom:null;paused=!!m.paused;$('bPause').setAttribute('aria-pressed',String(paused));
   const rs=JSON.stringify(m.recs||[]);if(rs!==RM.lastRecs){RM.lastRecs=rs;recs=Array.isArray(m.recs)?m.recs:[];recTable()}
   if(typeof m.msg==='string'&&m.msg!==RM.lastMsg){RM.lastMsg=m.msg;msg(m.msg)}
-  prompt();readout(m.a,m.n|0,!!m.stale)}
+  prompt();readout(m.a,m.n|0,m.stale===true?'lost':m.stale||'')}
 
 const BUILD=(document.querySelector('meta[name=build]')||{}).content||'';$('ver').textContent='v'+BUILD;
 // Updates: GitHub Pages lets browsers cache the page for ~10 min, so fetch it fresh, compare the build, offer to update.
