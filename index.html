@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-05.10">
+<meta name="build" content="2026-12-05.11">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -514,7 +514,7 @@ function readout(a,n=buf.length,stale){if(a===undefined){const d=dispA();a=d.a;s
     $('tiltS').textContent=u?'Sensor active.':''}
   $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Last good readings held.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+co+rate+tl+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote'){$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
-    const pb=RM.state&&RM.state.build;if(RM.state&&pb!==BUILD){const w=document.createElement('b');w.textContent=pb?` The phone runs v${pb}, this screen v${BUILD}: press Update to bring both up to date.`:` The phone runs an older version. Reload the page on the phone (or scan the QR code again).`;$('status').prepend(w);if(pb)$('upd').hidden=false}}
+    const pb=RM.state&&RM.state.build;if(RM.state&&pb!==BUILD){const w=document.createElement('b');w.textContent=!pb?' The phone runs an older version. Reload the page on the phone (or scan the QR code again).':bkey(pb)<bkey(BUILD)?` The phone runs v${pb}; updating it to v${BUILD}.`:` The phone runs a newer version (v${pb}): press Update on this screen.`;$('status').prepend(w);if(pb&&bkey(pb)>bkey(BUILD))$('upd').hidden=false}}
   pushState()}
 function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--cy)"/></g>`;
   $('glyph').innerHTML=`<line x1="60" y1="4" x2="60" y2="92" stroke="var(--mut)" stroke-dasharray="4 4"/>${wh(22,tl)}${wh(98,-tr)}<text x="60" y="94" font-size="9" text-anchor="middle" fill="var(--mut)">×${X}</text>`}
@@ -646,7 +646,11 @@ function onCmd(m){if(!m||typeof m!=='object')return;
   else if(m.t==='reload'){freshReload();return}
   else if(m.t==='cal'&&+m.d>0){$('calD').value=+m.d;$('bCal').onclick()}
   setTimeout(()=>pushState(true),30)}
+// Builds compare as date then number, so .10 is newer than .9.
+const bkey=b=>{const x=/^(\d{4}-\d{2}-\d{2})\.(\d+)$/.exec(b||'');return x?x[1]+'.'+String(+x[2]).padStart(4,'0'):''};
 function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
+  // The phone follows this screen: if it connects with an older build, tell it to update (once per build, so a cached copy can't loop).
+  if(m.build&&bkey(m.build)<bkey(BUILD)&&RM.autoUpd!==m.build){RM.autoUpd=m.build;RM.send({t:'reload'});msg(`Updating the phone from v${m.build} to v${BUILD}…`)}
   if(m.cfg)for(const k of F){if(!(k in m.cfg))continue;const el=$('s_'+k);cfg[k]=m.cfg[k];if(document.activeElement!==el)el.value=cfg[k]}
   if(m.W>0&&m.H>0&&(!src||src.kind!=='remote'||src.W!==m.W||src.H!==m.H)){stop();setSrc('remote',RM.via==='relay'?rc:rv,m.W,m.H,{});if(RM.via!=='relay')rv.play().catch(()=>{})}
   if(!src||src.kind!=='remote')return;
