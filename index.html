@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.5">
+<meta name="build" content="2026-12-06.6">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -635,7 +635,7 @@ async function connectTo(c){const saved=link.get(),via=saved&&saved.role==='lapt
   if(RM.role!=='laptop'||RM.code!==c)return;
   const again=ms=>setTimeout(()=>{if(RM.role==='laptop'&&RM.code===c&&!RM.linked()&&RM.via!=='relay')connectTo(c)},ms);
   rmsg('Reaching the relay…');RM.peer=new Peer(pcfg());
-  const relayT=setTimeout(()=>{if(RM.role==='laptop'&&RM.peer&&!RM.peer.open)rmsg('Still waiting for the relay (0.peerjs.com). This laptop may be blocking it: try another browser, or turn off a VPN or ad blocker.')},10000);
+  const myPeer=RM.peer,relayT=setTimeout(()=>{if(RM.role==='laptop'&&RM.peer===myPeer&&!myPeer.open){rmsg('The connection service didn’t answer. Using the relay instead.');startRelayLaptop()}},10000);
   RM.peer.on('open',()=>{clearTimeout(relayT);rmsg('Relay reached. Looking for the phone…');const conn=RM.peer.connect('gearalign-'+c,{serialization:'json',reliable:true});RM.conn=conn;watchLink(conn,'phone');
     conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';link.set({role:'laptop',code:c,via:'p2p'});rmsg('Connected to the phone directly.')});
     conn.on('data',m=>{if(RM.via==='p2p')onState(m)});
