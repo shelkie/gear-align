@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.1">
+<meta name="build" content="2026-12-06.2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -674,7 +674,7 @@ function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
 const BUILD=(document.querySelector('meta[name=build]')||{}).content||'';$('ver').textContent='v'+BUILD;
 // Updates: GitHub Pages lets browsers cache the page for ~10 min, so fetch it fresh, compare the build, offer to update.
 function freshReload(){location.replace(location.pathname+'?v='+Date.now())}
-async function checkUpdate(){if(!pageUsable())return;try{const t=await(await fetch(location.pathname,{cache:'no-store'})).text(),b=(/<meta name="build" content="([^"]+)"/.exec(t)||[])[1];if(b&&b!==BUILD)$('upd').hidden=false}catch(e){}}
+async function checkUpdate(){if(!pageUsable())return;try{const t=await(await fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'})).text(),b=(/<meta name="build" content="([^"]+)"/.exec(t)||[])[1];if(b&&b!==BUILD)$('upd').hidden=false}catch(e){}}
 $('upd').onclick=()=>{if(RM.role==='laptop'&&RM.linked()){RM.send({t:'reload'});msg('Updating the phone and this screen…');setTimeout(freshReload,600)}else freshReload()};
 setTimeout(checkUpdate,3000);setInterval(checkUpdate,60000);
 recTable();fit();readout();requestAnimationFrame(loop);
