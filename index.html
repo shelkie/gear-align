@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-05.5">
+<meta name="build" content="2026-12-05.6">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -469,7 +469,8 @@ function readout(a,n=buf.length,stale){if(a===undefined){const d=dispA();a=d.a;s
       const lr=buf.length?buf[buf.length-1].legRoll:undefined;if(lr!==undefined&&Math.abs(lr-roll)>3)tl+=` <b>Tilt sensor and L verticals disagree by ${Math.abs(lr-roll).toFixed(1)}°</b>: check Picture rotation, or tell Claude.`}
     $('tiltS').textContent=u?'Sensor active.':''}
   $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Last good readings held.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+rate+tl+cal+(wl?' Screen kept awake.':'');
-  if(src&&src.kind==='remote')$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
+  if(src&&src.kind==='remote'){$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
+    const pb=RM.state&&RM.state.build;if(RM.state&&pb!==BUILD){const w=document.createElement('b');w.textContent=pb?` The phone runs v${pb}, this screen v${BUILD}: press Update to bring both up to date.`:` The phone runs an older version. Reload the page on the phone (or scan the QR code again).`;$('status').prepend(w);if(pb)$('upd').hidden=false}}
   pushState()}
 function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--cy)"/></g>`;
   $('glyph').innerHTML=`<line x1="60" y1="4" x2="60" y2="92" stroke="var(--mut)" stroke-dasharray="4 4"/>${wh(22,tl)}${wh(98,-tr)}<text x="60" y="94" font-size="9" text-anchor="middle" fill="var(--mut)">×${X}</text>`}
@@ -549,7 +550,7 @@ function idle(){const box=$('idle');if(src){box.hidden=true;$('stage').classList
   if(RM.role!=='laptop'){const L=link.get();connectTo(L&&L.role==='laptop'&&/^[A-Z0-9]{8}$/.test(L.code||'')?L.code:newCode())}
   drawQR(RM.code)}
 async function drawQR(c){const box=$('qr');box.hidden=false;if(!await loadQR()){box.hidden=true;$('qrCode').textContent='Could not load the QR code. Check the internet connection.';return}
-  if(RM.code!==c||src)return;const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'#pair-'+c);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrCode').textContent=''}
+  if(RM.code!==c||src)return;const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'?v='+BUILD+'#pair-'+c);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrCode').textContent=''}
 for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>$(b.dataset.go).click();
 function loadQR(){if(window.qrcode)return Promise.resolve(true);return new Promise(res=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';t.onload=()=>res(!!window.qrcode);t.onerror=()=>res(false);document.head.appendChild(t)})}
 // Laptop: connect, remember the code and the route that worked, and keep retrying until the phone is back.
@@ -588,7 +589,7 @@ function phoneRelayTick(){if(RM.role!=='phone'||RM.via!=='relay'||!RM.mq||!RM.mq
 let lastPush=0;
 function pushState(force){if(RM.role!=='phone'||!RM.linked())return;const now=performance.now();if(!force&&now-lastPush<150)return;lastPush=now;
   const tr={};for(const k in tracks){const t=tracks[k];tr[k]={x:t.x,y:t.y,r:t.r,ok:t.ok}}
-  const D=dispA();RM.send({t:'state',W:src?src.W:0,H:src?src.H:0,tracks:tr,a:D.a,stale:D.stale,n:buf.length,paused,prompt:$('prompt').textContent,msg:$('msg').textContent,status:$('status').textContent,recs,cfg:{...cfg}})}
+  const D=dispA();RM.send({t:'state',build:BUILD,W:src?src.W:0,H:src?src.H:0,tracks:tr,a:D.a,stale:D.stale,n:buf.length,paused,prompt:$('prompt').textContent,msg:$('msg').textContent,status:$('status').textContent,recs,cfg:{...cfg}})}
 function onCmd(m){if(!m||typeof m!=='object')return;
   if(m.t==='assign')$('bAssign').onclick();
   else if(m.t==='pause'){if(src)setPaused(!paused)}
@@ -610,12 +611,12 @@ function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
 
 const BUILD=(document.querySelector('meta[name=build]')||{}).content||'';$('ver').textContent='v'+BUILD;
 // Updates: GitHub Pages lets browsers cache the page for ~10 min, so fetch it fresh, compare the build, offer to update.
-function freshReload(){fetch(location.pathname,{cache:'reload'}).catch(()=>{}).finally(()=>location.reload())}
+function freshReload(){location.replace(location.pathname+'?v='+Date.now())}
 async function checkUpdate(){if(!pageUsable())return;try{const t=await(await fetch(location.pathname,{cache:'no-store'})).text(),b=(/<meta name="build" content="([^"]+)"/.exec(t)||[])[1];if(b&&b!==BUILD)$('upd').hidden=false}catch(e){}}
 $('upd').onclick=()=>{if(RM.role==='laptop'&&RM.linked()){RM.send({t:'reload'});msg('Updating the phone and this screen…');setTimeout(freshReload,600)}else freshReload()};
 setTimeout(checkUpdate,3000);setInterval(checkUpdate,60000);
 recTable();fit();readout();requestAnimationFrame(loop);
-{const pm=/^#pair-([A-Z0-9]{8})$/.exec(location.hash);if(pm){link.set({role:'phone',code:pm[1],src:'cam'});try{history.replaceState(null,'',location.pathname)}catch(e){}}}
+{const pm=/^#pair-([A-Z0-9]{8})$/.exec(location.hash);if(pm){link.set({role:'phone',code:pm[1],src:'cam'});try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}}
 {const L=link.get();if(L&&/^[A-Z0-9]{8}$/.test(L.code||'')){
   if(L.role==='laptop')connectTo(L.code);
   else if(L.role==='phone'){rmsg('Resuming: starting the camera to share under the same code…');
