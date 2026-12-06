@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-05.9">
+<meta name="build" content="2026-12-05.10">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -302,7 +302,7 @@ const get=(x0,y0,w,h)=>{if(sc.width<w)sc.width=w;if(sc.height<h)sc.height=h;sctx
 let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
-function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
+function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live){src.live.pause();if(src.live.parentNode)src.live.remove()}src=null}
 function srcBtns(){$('bDemo').textContent=src&&src.kind==='demo'?'Exit demo':'Demo';$('bCam').textContent=src&&src.kind==='cam'?'Stop camera':'Camera'}
 // Stop the local source and go back to the QR screen (a sharing phone stops sharing too).
 function exitSource(){held=null;geom=null;if(RM.role==='phone'){RM.leave();link.clear()}stop();tracks={};buf=[];assignIdx=-1;lastLost='';readout();prompt();srcBtns();msg('');idle()}
@@ -329,7 +329,8 @@ async function startCam(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('This browser offers no camera here. Use Photo or video, or open the hosted copy over https.');return}
   const[w,h,fr]=RES[cfg.res]||RES['4k'];
   try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:w},height:{ideal:h},frameRate:{ideal:fr}}});
-    stop();const v=document.createElement('video');v.playsInline=true;v.muted=true;v.srcObject=st;await v.play();
+    stop();const v=document.createElement('video');v.playsInline=true;v.setAttribute('playsinline','');v.muted=true;v.srcObject=st;
+    v.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';document.body.appendChild(v);await v.play();
     setSrc('cam',v,v.videoWidth,v.videoHeight,{stream:st,live:v});watchFrames(v);
     const s=st.getVideoTracks()[0].getSettings?st.getVideoTracks()[0].getSettings():{};
     msg(`Live camera ${v.videoWidth}×${v.videoHeight}${s.frameRate?' at '+Math.round(s.frameRate)+' fps':''}. Lock focus if your phone allows it.`)}
@@ -574,9 +575,9 @@ async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rms
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
   RM.leave();RM.role='phone';const c=code||newCode();RM.code=c;link.set({role:'phone',code:c,src:src.kind});
   RM.mq=await mqConnect([TOP('l2p')],(t,pl)=>{let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();
-    if(m.t==='hello'){if(RM.via!=='relay'){RM.via='relay';clearInterval(watchT);rmsg('Laptop connected through the relay (lower-resolution picture; measuring is unaffected).')}pushState(true);return}if(RM.via==='relay')onCmd(m)});
+    if(m.t==='ack'){RM.awaitAck=0;return}if(m.t==='hello'){if(RM.via!=='relay'){RM.via='relay';clearInterval(watchT);rmsg('Laptop connected through the relay (lower-resolution picture; measuring is unaffected).')}pushState(true);return}if(RM.via==='relay')onCmd(m)});
   if(RM.role!=='phone'||RM.code!==c)return;
-  RM.timers.push(setInterval(phoneRelayTick,250));
+  RM.timers.push(setInterval(phoneRelayTick,20));
   const mk=()=>{if(RM.role!=='phone'||RM.code!==c)return;try{RM.peer&&RM.peer.destroy()}catch(e){}const pr=new Peer('gearalign-'+c,PCFG);RM.peer=pr;
     pr.on('open',()=>{if(!RM.linked())rmsg('Sharing with the laptop. Waiting for it to connect.')});
     pr.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;watchLink(conn,'laptop');
@@ -616,7 +617,7 @@ function sendStream(){if(RM.role!=='phone'||RM.via!=='p2p'||!RM.conn||!RM.conn.o
 // Relay fallback: state and commands as JSON, the picture as small JPEG frames, through a public MQTT broker.
 async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return;link.set({role:'laptop',code:RM.code,via:'relay'});rmsg('Direct link failed. Switching to the relay…');
   try{RM.conn&&RM.conn.close()}catch(e){}RM.via='relay';
-  RM.mq=await mqConnect([TOP('p2l'),TOP('frame')],(t,pl)=>{if(t===TOP('frame')){createImageBitmap(new Blob([pl],{type:'image/jpeg'})).then(b=>{if(rc.width!==b.width||rc.height!==b.height){rc.width=b.width;rc.height=b.height}rctx.drawImage(b,0,0);b.close&&b.close()}).catch(()=>{});return}
+  RM.mq=await mqConnect([TOP('p2l'),TOP('frame')],(t,pl)=>{if(t===TOP('frame')){createImageBitmap(new Blob([pl],{type:'image/jpeg'})).then(b=>{if(rc.width!==b.width||rc.height!==b.height){rc.width=b.width;rc.height=b.height}rctx.drawImage(b,0,0);b.close&&b.close();if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'ack'}))}).catch(()=>{});return}
     let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();onState(m)});
   if(!RM.mq){rmsg('Could not load the relay library. Check the internet connection.');return}
   const hello=()=>{if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'hello'}))};
@@ -624,11 +625,13 @@ async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return
   RM.timers.push(setInterval(()=>{hello();if(RM.hb&&performance.now()-RM.hb>8000)rmsg('No word from the phone for a few seconds. Is it still sharing, with the screen on?');else if(RM.hb)rmsg('Connected to the phone through the relay (lower-resolution picture; measuring is unaffected).')},3000));
   if(src&&src.kind==='remote')src.el=rc}
 const fc=document.createElement('canvas'),fcx=fc.getContext('2d');let fbusy=false;
-function phoneRelayTick(){if(RM.role!=='phone'||RM.via!=='relay'||!RM.mq||!RM.mq.connected||!src||fbusy)return;
+let lastFrame=0;
+function phoneRelayTick(){if(RM.role!=='phone'||RM.via!=='relay'||!RM.mq||!RM.mq.connected||!src||fbusy)return;const now=performance.now();
+  if(RM.awaitAck&&now-RM.awaitAck<1500)return;if(now-lastFrame<(paused?1000:66))return;
   if(performance.now()-RM.hb>15000){RM.via='';rmsg('Laptop went quiet. Still sharing: reconnect from the laptop with the same code.');return}
-  const sc2=Math.min(1,960/Math.max(src.W,src.H)),w=Math.round(src.W*sc2),h=Math.round(src.H*sc2);if(fc.width!==w||fc.height!==h){fc.width=w;fc.height=h}fbusy=true;
+  const sc2=Math.min(1,800/Math.max(src.W,src.H)),w=Math.round(src.W*sc2),h=Math.round(src.H*sc2);if(fc.width!==w||fc.height!==h){fc.width=w;fc.height=h}fbusy=true;
   try{fcx.drawImage(src.el,0,0,w,h)}catch(e){fbusy=false;return}
-  fc.toBlob(b=>{if(!b){fbusy=false;return}b.arrayBuffer().then(ab=>{try{RM.mq.publish(TOP('frame'),new Uint8Array(ab))}catch(e){}fbusy=false})},'image/jpeg',0.6)}
+  fc.toBlob(b=>{if(!b){fbusy=false;return}b.arrayBuffer().then(ab=>{try{RM.mq.publish(TOP('frame'),new Uint8Array(ab));lastFrame=RM.awaitAck=performance.now()}catch(e){}fbusy=false})},'image/jpeg',0.55)}
 let lastPush=0;
 function pushState(force){if(RM.role!=='phone'||!RM.linked())return;const now=performance.now();if(!force&&now-lastPush<150)return;lastPush=now;
   const tr={};for(const k in tracks){const t=tracks[k];tr[k]={x:t.x,y:t.y,r:t.r,ok:t.ok}}
