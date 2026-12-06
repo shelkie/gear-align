@@ -73,7 +73,7 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
       <div class="qr" id="qr"></div>
       <div><h2 id="idleH">Scan with the phone’s camera</h2><p id="idleT">The phone becomes the camera on the mount; this screen shows the picture and the readings. It reconnects by itself after a reload.</p>
         <div class="code" id="qrCode"></div>
-        <div class="alt"><button data-go="bCam">Use this device’s camera</button><button data-go="bDemo">Demo</button><button data-go="fileIn">Photo or video</button></div></div>
+        <div class="alt"><button data-go="bCam">Use this device’s camera</button><button data-go="bDemo">Demo</button></div></div>
     </div></div>
   </div>
   <div class="bar">
@@ -82,10 +82,10 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
     <label class="btn">Wheels<select id="s_wheels" class="wsel"><option value="both">Both</option><option value="L">Left only</option><option value="R">Right only</option></select></label>
     <span class="sp"></span>
     <button id="bCam">Camera</button>
-    <label class="btn">Photo or video<input type="file" id="fileIn" accept="image/*,video/*" hidden></label>
+    <input type="file" id="fileIn" accept="image/*,video/*" hidden>
     <button id="bDemo">Demo</button>
   </div>
-  <div class="link" id="linkRow" hidden><span class="dot"></span><span id="rStat"></span><span class="mono" id="rCode"></span><button id="rStop">Disconnect</button></div>
+  <div class="link" id="linkRow" hidden><span class="dot"></span><span id="rStat"></span><button id="rStop">Disconnect</button></div>
   <p class="msg" id="msg" aria-live="polite"></p>
 </section>
 
@@ -240,7 +240,14 @@ function findBlob(get,x,y,hw,Wd,Ht){const W=grab(get,x,y,hw,Wd,Ht);if(!W||W.mx-W
       const asp=Math.min(b.bw,b.bh)/Math.max(b.bw,b.bh),fill=b.n/(b.bw*b.bh);if(asp<0.6||fill<0.6||fill>0.95)continue;
       const c=centroid(W,b),s=Math.abs(fill-0.785)*2+(1-asp)+Math.hypot(c.x-x,c.y-y)/hw;if(s<bs){bs=s;best=c}}}
   return best&&(refine(get,best.x,best.y,best.r,Wd,Ht)||best)}
-return{measure,refine,findBlob,solveL,ray,add,mul,sub,unit};
+function blobs(get,x,y,hw,r0,Wd,Ht){const W=grab(get,x,y,hw,Wd,Ht);if(!W||W.mx-W.mn<25)return[];const out=[];
+  for(const fr of[0.35,0.5,0.65]){const T=W.mn+fr*(W.mx-W.mn),vis=new Uint8Array(W.g.length);
+    for(let i=0;i<W.g.length;i++){if(vis[i]||W.g[i]>=T)continue;const b=flood(W,i,T,vis);if(b.n<6||b.touch)continue;
+      const asp=Math.min(b.bw,b.bh)/Math.max(b.bw,b.bh),fill=b.n/(b.bw*b.bh),r=Math.sqrt(b.n/Math.PI);
+      if(asp<0.7||fill<0.6||fill>0.95||Math.abs(r/r0-1)>0.35)continue;const c=centroid(W,b);
+      if(!out.some(o=>Math.hypot(o.x-c.x,o.y-c.y)<r0)){const f=refine(get,c.x,c.y,r0,Wd,Ht);if(f&&Math.abs(f.r/r0-1)<0.35)out.push(f)}}}
+  return out}
+return{measure,refine,findBlob,blobs,solveL,ray,add,mul,sub,unit};
 })();
 </script>
 
@@ -286,7 +293,7 @@ function watchFrames(v){if('requestVideoFrameCallback' in v){const cb=()=>{fresh
 function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight,dpr=devicePixelRatio||1;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;
   const h=w*H/W;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);redraw=true}
 addEventListener('resize',fit);
-function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';$('prompt').textContent=t}
+function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';else{const L=AK().filter(k=>!tracks[k].ok);if(L.length)t=`Tracking interrupted (${L.join(', ')}). Readings are hidden until the targets reappear.`}$('prompt').textContent=t}
 function setPaused(p){paused=p;$('bPause').setAttribute('aria-pressed',String(p));if(!src||src.kind==='remote')return;
   if(src.live){if(p){fz.width=src.W;fz.height=src.H;fzc.drawImage(src.feed||src.live,0,0,src.W,src.H);src.el=fz;if(src.kind==='video')src.live.pause()}else{src.el=src.feed||src.live;if(src.kind==='video')src.live.play()}}
   dirty=true;redraw=true}
@@ -355,8 +362,10 @@ function renderDemo(){const{W,H}=DEMO,c=dctx,P=demoPts(),j=()=>(Math.random()-.5
   c.strokeStyle='#bfc3c9';c.lineCap='round';
   for(const s of['L','R']){c.lineWidth=DEMO.f*25/4600;for(const e of['V','F']){const a=proj(P[s+'C']),b=proj(P[s+e]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}}
   const n=proj(P.N);c.lineWidth=2;c.beginPath();c.moveTo(n[0],0);c.lineTo(n[0],n[1]);c.stroke();
-  for(const k of Object.keys(P).sort((a,b)=>P[b][2]-P[a][2])){const p=proj(P[k]),z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
-    c.fillStyle='#f4f4f2';c.fillRect(x-t,y-t,2*t,2*t);c.fillStyle='#111';c.beginPath();c.arc(x,y,r,0,7);c.fill()}}
+  const sh=window.__shift||[0,0];
+  for(const k of Object.keys(P).sort((a,b)=>P[b][2]-P[a][2])){const p0=proj(P[k]),p=[p0[0]+sh[0],p0[1]+sh[1]],z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
+    c.fillStyle='#f4f4f2';c.fillRect(x-t,y-t,2*t,2*t);c.fillStyle='#111';c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+  if(window.__occ){const o=window.__occ;c.fillStyle='#2a2c30';c.fillRect(o[0],o[1],o[2],o[3])}}
 
 function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};const fov=(cfg.fovBy&&cfg.fovBy[calKey()])||cfg.fov;return{f:(src.W/2)/Math.tan(fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
 function optsFor(){return src.kind==='demo'?{...cfg,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
@@ -380,9 +389,39 @@ function loop(){requestAnimationFrame(loop);if(!src)return;
   fresh=false;dirty=false;
   if(proc){process();redraw=true}
   if(redraw||(!paused&&src.live)){draw();redraw=false}}
+// Tracking: a target only moves to a dot of the same size, round, and close by. While blocked it stays put and is
+// marked lost; the search then widens around where it should be (shifted like the targets still in view).
+let lastLost='',gShift=[0,0];
+function track(){const keys=AK().filter(k=>tracks[k]);
+  for(const k of keys){const t=tracks[k];if(t.r0===undefined){t.r0=t.r;t.ax=t.x;t.ay=t.y;t.lost=0}
+    const r=Core.refine(get,t.x,t.y,t.r0,src.W,src.H),good=r&&Math.abs(r.r/t.r0-1)<0.35&&Math.hypot(r.x-t.x,r.y-t.y)<Math.max(3,t.r0*0.6);
+    if(good){t.x=r.x;t.y=r.y;t.r=r.r;t.ok=true;t.lost=0}else{t.ok=false;t.lost=(t.lost||0)+1}}
+  for(const a of keys)for(const b of keys)if(a<b&&tracks[a].ok&&tracks[b].ok&&Math.hypot(tracks[a].x-tracks[b].x,tracks[a].y-tracks[b].y)<Math.max(tracks[a].r0,tracks[b].r0)){tracks[a].ok=tracks[b].ok=false}
+  const ok=keys.filter(k=>tracks[k].ok),med=a=>{const b=a.slice().sort((p,q)=>p-q);return b.length?b[b.length>>1]:0};
+  if(ok.length>=2)gShift=[med(ok.map(k=>tracks[k].x-tracks[k].ax)),med(ok.map(k=>tracks[k].y-tracks[k].ay))];
+  const lostK=keys.filter(k=>!tracks[k].ok&&tracks[k].lost>=2);if(!lostK.length)return;
+  const tol=k=>Math.max(4,tracks[k].r0*0.6),taken=(c,self)=>keys.some(k=>k!==self&&tracks[k].ok&&Math.hypot(tracks[k].x-c.x,tracks[k].y-c.y)<tracks[k].r0);
+  const put=(k,c)=>{const t=tracks[k];t.x=c.x;t.y=c.y;t.r=c.r;t.ok=true;t.lost=0};
+  if(ok.length>=2){// most targets still in view: look for each missing one where the others say it should be
+    for(const k of lostK){const t=tracks[k],px=t.ax+gShift[0],py=t.ay+gShift[1];
+      const c=Core.blobs(get,px,py,Math.round(t.r0*2+6),t.r0,src.W,src.H).filter(c=>!taken(c,k)).sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py))[0];
+      if(c&&Math.hypot(c.x-px,c.y-py)<Math.max(tol(k),t.r0*1.2))put(k,c)}
+    return}
+  // most targets lost: gather candidate dots, then pick the one shift that explains the most targets at once
+  const C={};for(const k of lostK){const t=tracks[k];C[k]=Core.blobs(get,t.ax+gShift[0],t.ay+gShift[1],Math.round(Math.min(t.r0*8,t.r0*2+t.lost*t.r0*0.15)+6),t.r0,src.W,src.H).filter(c=>!taken(c,k))}
+  const cands=[];for(const k of lostK)for(const c of C[k])cands.push([c.x-tracks[k].ax,c.y-tracks[k].ay]);for(const k of ok)cands.push([tracks[k].x-tracks[k].ax,tracks[k].y-tracks[k].ay]);
+  let best=null,bs=0,bm=1e9;
+  for(const sh of cands){const sup=lostK.filter(k=>C[k].some(c=>Math.hypot(c.x-tracks[k].ax-sh[0],c.y-tracks[k].ay-sh[1])<tol(k))).length+ok.filter(k=>Math.hypot(tracks[k].x-tracks[k].ax-sh[0],tracks[k].y-tracks[k].ay-sh[1])<tol(k)).length,mag=Math.hypot(sh[0],sh[1]);
+    if(sup>bs||(sup===bs&&mag<bm)){best=sh;bs=sup;bm=mag}}
+  if(!best||bs<Math.min(3,keys.length))return;
+  for(const k of lostK){const t=tracks[k],px=t.ax+best[0],py=t.ay+best[1],c=C[k].filter(c=>Math.hypot(c.x-px,c.y-py)<tol(k)).sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py))[0];if(c&&!taken(c,k))put(k,c)}
+  gShift=best}
+const minFrames=()=>src&&src.kind==='image'?1:Math.min(cfg.avg,15);
 function process(){nproc++;
-  if(assignIdx<0)for(const k of AK()){const t=tracks[k];if(!t)continue;const r=Core.refine(get,t.x,t.y,t.r,src.W,src.H);if(r)Object.assign(t,r,{ok:true});else t.ok=false}
-  let m=null;if(assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok)){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),{...optsFor(),sides:sides(),upVec:wantTilt()?sensorUp():null})}
+  if(assignIdx<0)track();
+  const allOk=assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok);if(!allOk&&src.kind!=='image')buf=[];
+  const lostNow=AK().filter(k=>tracks[k]&&!tracks[k].ok).join(',');if(lostNow!==lastLost){lastLost=lostNow;prompt()}
+  let m=null;if(allOk){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),{...optsFor(),sides:sides(),upVec:wantTilt()?sensorUp():null})}
   if(m){if(src.kind==='image')buf=[m];else{buf.push(m);while(buf.length>cfg.avg)buf.shift()}}
   const now=performance.now();if(now-tfps>=1000){fps=Math.round(nproc*1000/(now-tfps));nproc=0;tfps=now}
   if(now-tro>120||src.kind==='image'){tro=now;readout()}}
@@ -399,7 +438,7 @@ function draw(){const v=vr(),k=cv.width/v.w,dpr=devicePixelRatio||1;ctx.imageSmo
 
 const fmt=(v,d=2)=>v==null||isNaN(v)?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
 function stats(k){const a=buf.map(m=>m[k]),n=a.length,mean=a.reduce((s,v)=>s+v,0)/n,sd=n>1?Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/(n-1)):NaN;return{mean,sd}}
-function avgNow(){if(!buf.length)return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR'])if(buf[0][k]!==undefined)o[k]=stats(k);return o}
+function avgNow(){if(!buf.length||buf.length<minFrames())return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR'])if(buf[0][k]!==undefined)o[k]=stats(k);return o}
 function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
   for(const s of['L','R']){const w=$('w'+s),f=n=>w.querySelector(`[data-f=${n}]`);
     w.style.opacity=sides().includes(s)?'':'.4';
@@ -417,7 +456,7 @@ function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
     else{const roll=Math.atan2(u[0],-u[1])*180/Math.PI,pitch=Math.atan2(-u[2],-u[1])*180/Math.PI;tl=` Camera tilt: ${Math.abs(roll).toFixed(1)}° side to side, ${Math.abs(pitch).toFixed(1)}° ${pitch>=0?'nose-down':'nose-up'}.`;
       const lr=buf.length?buf[buf.length-1].legRoll:undefined;if(lr!==undefined&&Math.abs(lr-roll)>3)tl+=` <b>Tilt sensor and L verticals disagree by ${Math.abs(lr-roll).toFixed(1)}°</b>: check Picture rotation, or tell Claude.`}
     $('tiltS').textContent=u?'Sensor active.':''}
-  $('status').innerHTML=(!src?'':lost.length?`Lost: <b>${lost.join(', ')}</b>. Hold still or re-assign.`:AK().every(k=>tracks[k])?`All ${AK().length} targets tracked.`:'')+rate+tl+cal+(wl?' Screen kept awake.':'');
+  $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Readings hidden.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+rate+tl+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote')$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
   pushState()}
 function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--cy)"/></g>`;
@@ -453,7 +492,7 @@ RM.linked=()=>RM.via==='relay'?!!(RM.mq&&RM.mq.connected):!!(RM.conn&&RM.conn.op
 const TOP=d=>`gearalign/${RM.code}/${d}`;
 RM.send=o=>{try{if(RM.via==='relay'){if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP(RM.role==='phone'?'p2l':'l2p'),JSON.stringify(o))}else if(RM.conn&&RM.conn.open)RM.conn.send(o)}catch(e){}};
 RM.leave=()=>{clearInterval(watchT);$('linkRow').hidden=true;RM.timers.forEach(clearInterval);RM.timers=[];try{RM.mq&&RM.mq.end(true)}catch(e){}RM.mq=null;RM.via='';RM.code='';for(const x of[RM.call,RM.conn])try{x&&x.close()}catch(e){}try{RM.peer&&RM.peer.destroy()}catch(e){}
-  const wasLaptop=RM.role==='laptop';RM.peer=RM.conn=RM.call=RM.state=null;RM.role=null;RM.lastRecs='';$('rCode').textContent='';
+  const wasLaptop=RM.role==='laptop';RM.peer=RM.conn=RM.call=RM.state=null;RM.role=null;RM.lastRecs='';
   if(wasLaptop&&src&&src.kind==='remote'){stop();tracks={};prompt();readout()}};
 function loadPeer(){if(window.Peer)return Promise.resolve(true);return new Promise(res=>{const sc2=document.createElement('script');sc2.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc2.onload=()=>res(!!window.Peer);sc2.onerror=()=>res(false);document.head.appendChild(sc2)})}
 const PCFG={debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
@@ -477,7 +516,7 @@ $('rStop').onclick=()=>{link.clear();RM.leave();rmsg('');msg('Disconnected. The 
 // Phone: share under a code, reusing the saved one so a reloaded laptop finds it again.
 async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rmsg('Start the live camera (or Demo) on this phone first.');return}
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
-  RM.leave();RM.role='phone';const c=code||newCode();RM.code=c;link.set({role:'phone',code:c,src:src.kind});$('rCode').textContent=pretty(c);
+  RM.leave();RM.role='phone';const c=code||newCode();RM.code=c;link.set({role:'phone',code:c,src:src.kind});
   RM.mq=await mqConnect([TOP('l2p')],(t,pl)=>{let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();
     if(m.t==='hello'){if(RM.via!=='relay'){RM.via='relay';clearInterval(watchT);rmsg('Laptop connected through the relay (lower-resolution picture; measuring is unaffected).')}pushState(true);return}if(RM.via==='relay')onCmd(m)});
   if(RM.role!=='phone'||RM.code!==c)return;
@@ -492,13 +531,13 @@ async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rms
   mk();rmsg('Sharing with the laptop. Waiting for it to connect.')}
 function pageUsable(){return/^https?:$/.test(location.protocol)&&window.top===window}
 function idle(){const box=$('idle');if(src){box.hidden=true;$('stage').classList.remove('idling');return}box.hidden=false;$('stage').classList.add('idling');
-  if(!pageUsable()){$('qr').hidden=true;$('qrCode').textContent='';$('idleH').textContent='Try the demo, or open a photo';$('idleT').textContent='The live camera and the phone-to-laptop link only work when the app is opened from its own web address.';return}
+  if(!pageUsable()){$('qr').hidden=true;$('qrCode').textContent='';$('idleH').textContent='Try the demo';$('idleT').textContent='The live camera and the phone-to-laptop link only work when the app is opened from its own web address.';return}
   const Lk=link.get();if(RM.role==='phone'||(Lk&&Lk.role==='phone')){$('qr').hidden=true;$('qrCode').textContent='';$('idleH').textContent='Starting the camera…';$('idleT').textContent='If it doesn’t start, tap “Use this device’s camera”. The laptop reconnects by itself.';return}
   $('idleH').textContent='Scan with the phone’s camera';$('idleT').textContent='The phone becomes the camera on the mount; this screen shows the picture and the readings. It reconnects by itself after a reload.';
   if(RM.role!=='laptop'){const L=link.get();connectTo(L&&L.role==='laptop'&&/^[A-Z0-9]{8}$/.test(L.code||'')?L.code:newCode())}
   drawQR(RM.code)}
 async function drawQR(c){const box=$('qr');box.hidden=false;if(!await loadQR()){box.hidden=true;$('qrCode').textContent='Could not load the QR code. Check the internet connection.';return}
-  if(RM.code!==c||src)return;const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'#pair-'+c);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrCode').textContent='Code '+pretty(c)}
+  if(RM.code!==c||src)return;const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'#pair-'+c);q.make();box.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qrCode').textContent=''}
 for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>$(b.dataset.go).click();
 function loadQR(){if(window.qrcode)return Promise.resolve(true);return new Promise(res=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';t.onload=()=>res(!!window.qrcode);t.onerror=()=>res(false);document.head.appendChild(t)})}
 // Laptop: connect, remember the code and the route that worked, and keep retrying until the phone is back.
@@ -560,7 +599,7 @@ recTable();fit();readout();requestAnimationFrame(loop);
 {const pm=/^#pair-([A-Z0-9]{8})$/.exec(location.hash);if(pm){link.set({role:'phone',code:pm[1],src:'cam'});try{history.replaceState(null,'',location.pathname)}catch(e){}}}
 {const L=link.get();if(L&&/^[A-Z0-9]{8}$/.test(L.code||'')){
   if(L.role==='laptop')connectTo(L.code);
-  else if(L.role==='phone'){$('rCode').textContent=pretty(L.code);rmsg('Resuming: starting the camera to share under the same code…');
+  else if(L.role==='phone'){rmsg('Resuming: starting the camera to share under the same code…');
     if(L.src==='demo')$('bDemo').onclick();else startCam().then(()=>{if(!src)rmsg('Tap “Use this device’s camera” to resume sharing.')})}}}
 idle();
 }
