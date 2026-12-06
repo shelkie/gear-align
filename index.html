@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.2">
+<meta name="build" content="2026-12-06.3">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -151,6 +151,7 @@ tfoot td{font-weight:700;border-bottom:0;color:var(--cy)}
 summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weight:700}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding:4px 0 16px}
 .form label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.form textarea{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:13px "B612 Mono",monospace;resize:vertical}
 .form input,.form select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-family:"B612 Mono",monospace}
 .cal{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
 .cal button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--panel2);border-radius:8px;cursor:pointer}
@@ -176,6 +177,7 @@ summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weig
     <div class="cal"><button id="bTilt">Enable tilt sensor</button><span id="tiltS" style="font-size:14px;color:var(--mut)"></span></div>
     <label>Frames to average<input type="number" min="1" max="600" id="s_avg"></label>
     <label>Show toe as offset over (in)<input type="number" step="0.1" id="s_base"></label>
+    <label style="grid-column:1/-1">Video relay (TURN) servers, optional: paste the iceServers array from your TURN provider. Set on the laptop; the phone receives it automatically.<textarea id="s_ice" rows="3" spellcheck="false" placeholder='[{"urls":"turn:…","username":"…","credential":"…"}]'></textarea></label>
     <div class="cal"><label style="flex:1">Taped distance, camera lens to corner target (left L, or the only L in use) (mm)<input type="number" id="calD"></label><button id="bCal">Set field of view</button></div>
   </div>
 </details>
@@ -288,7 +290,7 @@ const fz=document.createElement('canvas'),fzc=fz.getContext('2d');
 const rcv=document.createElement('canvas'),rcvx=rcv.getContext('2d');
 const KEYS=['N1','N2','LC','LV','LF','RC','RV','RF'];
 const NAMES={N1:'the FORWARD centreline dot',N2:'the AFT centreline dot (nearer the camera)',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
-const DEF={dL:50,dCL:100,d1:0,d2:0,hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
+const DEF={ice:'',dL:50,dCL:100,d1:0,d2:0,hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
 const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
 const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N1','N2',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
@@ -542,6 +544,11 @@ for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&sr
 function applyCfg(k,v){const el=$('s_'+k);
   if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0||((k==='d1'||k==='d2')&&v===0))){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
   cfg[k]=v;el.value=v;save();buf=[];if(k==='wheels')held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
+function userIceOk(t){if(!t)return true;try{const a=JSON.parse(t);return Array.isArray(a)&&a.every(x=>x&&x.urls)}catch(e){return false}}
+$('s_ice').value=cfg.ice||'';
+$('s_ice').onchange=()=>{const t=$('s_ice').value.trim();if(!userIceOk(t)){msg('That isn’t a valid iceServers array. Paste it exactly as your TURN provider shows it.');return}
+  cfg.ice=t;save();msg(t?'TURN servers saved. Reconnecting to try the direct video link…':'TURN servers cleared.');
+  if(RM.role==='laptop'&&RM.code){const L=link.get();if(L)link.set({...L,via:''});if(RM.via==='relay'&&RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'hello',ice:cfg.ice}));setTimeout(()=>connectTo(RM.code),1500)}};
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
@@ -561,7 +568,9 @@ RM.leave=()=>{clearInterval(watchT);$('linkRow').hidden=true;RM.timers.forEach(c
   const wasLaptop=RM.role==='laptop';RM.peer=RM.conn=RM.call=RM.state=null;RM.role=null;RM.lastRecs='';
   if(wasLaptop&&src&&src.kind==='remote'){stop();tracks={};prompt();readout()}};
 function loadPeer(){if(window.Peer)return Promise.resolve(true);return new Promise(res=>{const sc2=document.createElement('script');sc2.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc2.onload=()=>res(!!window.Peer);sc2.onerror=()=>res(false);document.head.appendChild(sc2)})}
-const PCFG={debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
+// ICE servers: public STUN, plus any TURN servers pasted in Settings (the array a TURN provider's dashboard shows).
+function userIce(){try{const a=JSON.parse(cfg.ice||'[]');return Array.isArray(a)?a.filter(x=>x&&x.urls):[]}catch(e){return[]}}
+const pcfg=()=>({debug:1,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},...userIce()]}});
 let watchT=null;
 // Report the link's progress, and give up with a reason after 20 s.
 function watchLink(conn,who){clearInterval(watchT);const t0=performance.now();
@@ -587,10 +596,10 @@ async function share(code){if(!src||src.kind==='image'||src.kind==='remote'){rms
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
   RM.leave();RM.role='phone';const c=code||newCode();RM.code=c;link.set({role:'phone',code:c,src:src.kind});
   RM.mq=await mqConnect([TOP('l2p')],(t,pl)=>{let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();
-    if(m.t==='ack'){const now=performance.now();if(RM.awaitAck){const rt=now-RM.awaitAck;RM.rtt=RM.rtt?RM.rtt*0.8+rt*0.2:rt}RM.awaitAck=0;RM.fts=(RM.fts||[]).filter(t=>now-t<3000);RM.fts.push(now);return}if(m.t==='hello'){if(RM.via!=='relay'){RM.via='relay';clearInterval(watchT);rmsg('Laptop connected through the relay (lower-resolution picture; measuring is unaffected).')}pushState(true);return}if(RM.via==='relay')onCmd(m)});
+    if(m.t==='ack'){const now=performance.now();if(RM.awaitAck){const rt=now-RM.awaitAck;RM.rtt=RM.rtt?RM.rtt*0.8+rt*0.2:rt}RM.awaitAck=0;RM.fts=(RM.fts||[]).filter(t=>now-t<3000);RM.fts.push(now);return}if(m.t==='hello'){if(typeof m.ice==='string'&&m.ice!==(cfg.ice||'')&&userIceOk(m.ice)){cfg.ice=m.ice;save();setTimeout(()=>share(RM.code),50);return}if(RM.via!=='relay'){RM.via='relay';clearInterval(watchT);rmsg('Laptop connected through the relay (lower-resolution picture; measuring is unaffected).')}pushState(true);return}if(RM.via==='relay')onCmd(m)});
   if(RM.role!=='phone'||RM.code!==c)return;
   RM.timers.push(setInterval(phoneRelayTick,20));
-  const mk=()=>{if(RM.role!=='phone'||RM.code!==c)return;try{RM.peer&&RM.peer.destroy()}catch(e){}const pr=new Peer('gearalign-'+c,PCFG);RM.peer=pr;
+  const mk=()=>{if(RM.role!=='phone'||RM.code!==c)return;try{RM.peer&&RM.peer.destroy()}catch(e){}const pr=new Peer('gearalign-'+c,pcfg());RM.peer=pr;
     pr.on('open',()=>{if(!RM.linked())rmsg('Sharing with the laptop. Waiting for it to connect.')});
     pr.on('connection',conn=>{if(RM.conn&&RM.conn.open){conn.close();return}RM.conn=conn;watchLink(conn,'laptop');
       conn.on('open',()=>{RM.via='p2p';clearInterval(watchT);rmsg('Laptop connected directly.');sendStream();pushState(true)});conn.on('data',onCmd);
@@ -616,7 +625,7 @@ async function connectTo(c){const saved=link.get(),via=saved&&saved.role==='lapt
   rmsg('Loading…');if(!await loadPeer()){rmsg('Could not load the connection library. Check the internet connection.');return}
   if(RM.role!=='laptop'||RM.code!==c)return;
   const again=ms=>setTimeout(()=>{if(RM.role==='laptop'&&RM.code===c&&!RM.linked()&&RM.via!=='relay')connectTo(c)},ms);
-  rmsg('Reaching the relay…');RM.peer=new Peer(PCFG);
+  rmsg('Reaching the relay…');RM.peer=new Peer(pcfg());
   const relayT=setTimeout(()=>{if(RM.role==='laptop'&&RM.peer&&!RM.peer.open)rmsg('Still waiting for the relay (0.peerjs.com). This laptop may be blocking it: try another browser, or turn off a VPN or ad blocker.')},10000);
   RM.peer.on('open',()=>{clearTimeout(relayT);rmsg('Relay reached. Looking for the phone…');const conn=RM.peer.connect('gearalign-'+c,{serialization:'json',reliable:true});RM.conn=conn;watchLink(conn,'phone');
     conn.on('open',()=>{if(RM.via==='relay')return;RM.via='p2p';link.set({role:'laptop',code:c,via:'p2p'});rmsg('Connected to the phone directly.')});
@@ -632,7 +641,7 @@ async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return
   RM.mq=await mqConnect([TOP('p2l'),TOP('frame')],(t,pl)=>{if(t===TOP('frame')){createImageBitmap(new Blob([pl],{type:'image/jpeg'})).then(b=>{if(rc.width!==b.width||rc.height!==b.height){rc.width=b.width;rc.height=b.height}rctx.drawImage(b,0,0);b.close&&b.close();if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'ack'}))}).catch(()=>{});return}
     let m;try{m=JSON.parse(dec.decode(pl))}catch(e){return}RM.hb=performance.now();onState(m)});
   if(!RM.mq){rmsg('Could not load the relay library. Check the internet connection.');return}
-  const hello=()=>{if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'hello'}))};
+  const hello=()=>{if(RM.mq&&RM.mq.connected)RM.mq.publish(TOP('l2p'),JSON.stringify({t:'hello',ice:cfg.ice||''}))};
   RM.mq.on('connect',()=>{hello();rmsg('Relay connected. Waiting for the phone…')});
   RM.timers.push(setInterval(()=>{hello();if(RM.hb&&performance.now()-RM.hb>8000)rmsg('No word from the phone for a few seconds. Is it still sharing, with the screen on?');else if(RM.hb)rmsg('Connected to the phone through the relay (lower-resolution picture; measuring is unaffected).')},3000));
   if(src&&src.kind==='remote')src.el=rc}
