@@ -279,7 +279,10 @@ let wl=null;
 async function keepAwake(){if(!src||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(src)readout()});readout()}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
 function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
-function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};$('idle').hidden=true;$('stage').classList.remove('idling');tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
+function srcBtns(){$('bDemo').textContent=src&&src.kind==='demo'?'Exit demo':'Demo';$('bCam').textContent=src&&src.kind==='cam'?'Stop camera':'Camera'}
+// Stop the local source and go back to the QR screen (a sharing phone stops sharing too).
+function exitSource(){if(RM.role==='phone'){RM.leave();link.clear()}stop();tracks={};buf=[];assignIdx=-1;lastLost='';readout();prompt();srcBtns();msg('');idle()}
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};setTimeout(srcBtns,0);$('idle').hidden=true;$('stage').classList.remove('idling');tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
   else if(kind!=='remote'&&kind!=='image'){const L=link.get();if(L&&L.role==='phone'&&L.code)setTimeout(()=>share(L.code),0)}}
 // Orientation: follow the camera's frame size as the phone turns, and optionally rotate the picture 90° (for rotation lock).
 function orient(force){if(!src||!src.live)return;const rw=src.live.videoWidth,rh=src.live.videoHeight;if(!rw||!rh)return;const rot=+cfg.rot||0;
@@ -307,12 +310,12 @@ async function startCam(){
     const s=st.getVideoTracks()[0].getSettings?st.getVideoTracks()[0].getSettings():{};
     msg(`Live camera ${v.videoWidth}×${v.videoHeight}${s.frameRate?' at '+Math.round(s.frameRate)+' fps':''}. Lock focus if your phone allows it.`)}
   catch(e){if(!src)idle();msg(`Live camera unavailable (${e.name}). Inside the Claude viewer the camera is blocked: open the hosted copy over https, or use Photo or video, or Demo.`)}}
-$('bCam').onclick=()=>{if(cfg.up==='sensor')enableTilt();if(RM.role==='laptop'){RM.leave();link.clear()}startCam()};
+$('bCam').onclick=()=>{if(src&&src.kind==='cam'){exitSource();return}if(cfg.up==='sensor')enableTilt();if(RM.role==='laptop'){RM.leave();link.clear()}startCam()};
 $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='laptop'){RM.leave();link.clear()}stop();const url=URL.createObjectURL(f);
   if(f.type.startsWith('video')){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.onloadeddata=()=>{v.play();setSrc('video',v,v.videoWidth,v.videoHeight,{url,live:v});watchFrames(v);msg(`Video ${v.videoWidth}×${v.videoHeight}, looping. Freeze it, then assign targets.`)};v.src=url}
   else{const im=new Image();im.onload=()=>{setSrc('image',im,im.naturalWidth,im.naturalHeight,{url});msg(`Photo ${im.naturalWidth}×${im.naturalHeight}. Set the field of view for photo mode in Settings.`)};im.src=url}
   e.target.value=''};
-$('bDemo').onclick=()=>{if(RM.role==='laptop'){RM.leave();link.clear()}stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
+$('bDemo').onclick=()=>{if(src&&src.kind==='demo'){exitSource();return}if(RM.role==='laptop'){RM.leave();link.clear()}stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
   for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*25/P[k][2],ok:true}}prompt();
   const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°. Uses its own exact lens and 300/600 mm L's.`)};
 $('bAssign').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'assign'});return}if(!src){msg('Choose a source first.');return}assignIdx=0;for(const k of AK())delete tracks[k];buf=[];if(src.kind!=='image')setPaused(true);prompt();msg('Frame frozen while you tap. Pinch or use + to zoom in for precise taps. It resumes after the last target.')};
