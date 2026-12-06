@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.7">
+<meta name="build" content="2026-12-06.8">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -165,10 +165,12 @@ summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weig
     <label>Centreline dots: diameter (mm)<input type="number" step="0.1" id="s_dCL"></label>
     <label>Forward dot: taped distance from lens (mm, 0 = from its size)<input type="number" step="1" min="0" id="s_d1"></label>
     <label>Aft dot: taped distance from lens (mm, 0 = from its size)<input type="number" step="1" min="0" id="s_d2"></label>
-    <label>Left L: corner to top target (mm)<input type="number" step="0.1" id="s_hL"></label>
-    <label>Left L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lL"></label>
-    <label>Right L: corner to top target (mm)<input type="number" step="0.1" id="s_hR"></label>
-    <label>Right L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lR"></label>
+    <label>Left L: C to V, centre to centre (mm)<input type="number" step="0.1" id="s_hL"></label>
+    <label>Left L: C to F (mm)<input type="number" step="0.1" id="s_lL"></label>
+    <label>Left L: V to F, the diagonal (mm; 0 = square corner at C)<input type="number" step="0.1" min="0" id="s_kL"></label>
+    <label>Right L: C to V (mm)<input type="number" step="0.1" id="s_hR"></label>
+    <label>Right L: C to F (mm)<input type="number" step="0.1" id="s_lR"></label>
+    <label>Right L: V to F, the diagonal (mm; 0 = square corner at C)<input type="number" step="0.1" min="0" id="s_kR"></label>
     <label>Camera horizontal field of view (°)<input type="number" step="0.01" id="s_fov"></label>
     <label>Vertical reference<select id="s_up"><option value="sensor">Phone tilt sensor (recommended)</option><option value="camera">Camera levelled side to side</option><option value="legs">Average of the two L verticals</option></select></label>
     <label>Camera mode<select id="s_res"><option value="4k">4K, up to 30 fps (most precise)</option><option value="1080">1080p, up to 60 fps (smoother)</option></select></label>
@@ -210,19 +212,20 @@ function solve3(A,b){const d=det3(A);if(!isFinite(d)||Math.abs(d)<1e-30)return n
 // The L's pose: distances along the three rays so that |CV|=h, |CF|=l and CV is square to CF. Several poses can fit
 // the same picture (for example the long leg pointing towards or away from the camera), so solve from many starts and
 // keep every distinct pose; measure() then keeps the one that is a plausible wheel plane.
-function newtonL(rC,rV,rF,h,l,x){
+function newtonL(rC,rV,rF,h,l,x,k){const g=k>0?(h*h+l*l-k*k)/2:0;
   for(let it=0;it<40;it++){const C=mul(rC,x[0]),a=sub(mul(rV,x[1]),C),c=sub(mul(rF,x[2]),C);
-    const f=[dot(a,a)-h*h,dot(c,c)-l*l,dot(a,c)];
+    const f=[dot(a,a)-h*h,dot(c,c)-l*l,dot(a,c)-g];
     const J=[[-2*dot(a,rC),2*dot(a,rV),0],[-2*dot(c,rC),0,2*dot(c,rF)],[-dot(rC,c)-dot(a,rC),dot(rV,c),dot(a,rF)]];
     const dx=solve3(J,f.map(v=>-v));if(!dx)return null;x=x.map((v,i)=>v+dx[i]);if(Math.hypot(...dx)<1e-9*Math.abs(x[0]))break}
   if(!(x[0]>0&&x[1]>0&&x[2]>0))return null;const C=mul(rC,x[0]),V=mul(rV,x[1]),F=mul(rF,x[2]),a=sub(V,C),c=sub(F,C);
-  if(Math.abs(len(a)-h)>0.01*h||Math.abs(len(c)-l)>0.01*l||Math.abs(dot(unit(a),unit(c)))>0.01)return null;return{C,V,F}}
-function solveLAll(rC,rV,rF,h,l){const out=[],base=h/Math.max(Math.acos(Math.min(1,dot(rC,rV))),1e-9),b=dot(rF,rC);
-  for(const k of[0.5,0.7,1,1.4,2,3]){const sC=base*k,disc=sC*sC*(b*b-1)+l*l,roots=disc>0?[sC*b+Math.sqrt(disc),sC*b-Math.sqrt(disc)]:[sC*b];
-    for(const sF of roots){if(!(sF>0))continue;for(const sV of[sC,sC+h*0.9,sC-h*0.9]){if(!(sV>0))continue;const q=newtonL(rC,rV,rF,h,l,[sC,sV,sF]);
+  if(Math.abs(len(a)-h)>0.01*h||Math.abs(len(c)-l)>0.01*l||Math.abs(dot(a,c)-g)>0.01*h*l)return null;return{C,V,F}}
+function solveLAll(rC,rV,rF,h,l,k){const out=[],base=h/Math.max(Math.acos(Math.min(1,dot(rC,rV))),1e-9),b=dot(rF,rC);
+  for(const m of[0.4,0.55,0.7,0.85,1,1.2,1.4,1.7,2,2.5,3]){const sC=base*m,disc=sC*sC*(b*b-1)+l*l,roots=disc>0?[sC*b+Math.sqrt(disc),sC*b-Math.sqrt(disc)]:[sC*b];
+    const bv=dot(rV,rC),dv=sC*sC*(bv*bv-1)+h*h,vr=dv>0?[sC*bv+Math.sqrt(dv),sC*bv-Math.sqrt(dv),sC]:[sC,sC+h*0.9,sC-h*0.9];
+    for(const sF of roots){if(!(sF>0))continue;for(const sV of vr){if(!(sV>0))continue;const q=newtonL(rC,rV,rF,h,l,[sC,sV,sF],k);
       if(q&&!out.some(o=>len(sub(o.F,q.F))<1&&len(sub(o.V,q.V))<1&&len(sub(o.C,q.C))<1))out.push(q)}}}
   return out}
-function solveL(rC,rV,rF,h,l){return solveLAll(rC,rV,rF,h,l)[0]||null}
+function solveL(rC,rV,rF,h,l,k){return solveLAll(rC,rV,rF,h,l,k)[0]||null}
 // Centreline: each of the two dots is placed along its ray at its taped distance, or at the distance its size implies
 // (known diameter). Errors there barely matter when the camera is near the centreline, because both dots lie almost
 // straight ahead.
@@ -237,7 +240,7 @@ function clPoints(px,r,cam,o,bias){const P={};for(const k of['N1','N2']){const t
 function measure(px,cam,o){
   const r={};for(const k in px)r[k]=ray(px[k],cam);
   const camUp=[0,-1,0],Q={},cl0=unit(sub(...(()=>{const P=clPoints(px,r,cam,o,0);return[P.N1,P.N2]})()));
-  for(const s of o.sides||['L','R']){const all=solveLAll(r[s+'C'],r[s+'V'],r[s+'F'],o['h'+s],o['l'+s]);if(!all.length)return null;
+  for(const s of o.sides||['L','R']){const all=solveLAll(r[s+'C'],r[s+'V'],r[s+'F'],o['h'+s],o['l'+s],o['k'+s]||0);if(!all.length)return null;
     let best=null,bs=9;for(const q of all){const n=unit(cross(sub(q.F,q.C),sub(q.V,q.C))),sc=Math.abs(dot(n,cl0));if(sc<bs){bs=sc;best=q}}Q[s]=best}
   const bias=sizeBias(px,cam,o,Q),CL=clPoints(px,r,cam,o,bias),cl=unit(sub(CL.N1,CL.N2));
   const vOf=q=>{const v=unit(sub(q.V,q.C));return dot(v,camUp)<0?mul(v,-1):v};
@@ -296,7 +299,7 @@ const fz=document.createElement('canvas'),fzc=fz.getContext('2d');
 const rcv=document.createElement('canvas'),rcvx=rcv.getContext('2d');
 const KEYS=['N1','N2','LC','LV','LF','RC','RV','RF'];
 const NAMES={N1:'the FORWARD centreline dot',N2:'the AFT centreline dot (nearer the camera)',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
-const DEF={ice:'',dL:50,dCL:100,d1:0,d2:0,hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
+const DEF={ice:'',kL:0,kR:0,dL:50,dCL:100,d1:0,d2:0,hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
 const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
 const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N1','N2',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
@@ -545,10 +548,10 @@ $('bClr').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'clr'});return}re
 $('bCopy').onclick=async()=>{if(!recs.length){msg('No positions recorded.');return}const csv='position,toe_left_deg,toe_left,toe_right_deg,toe_right,total_toe_deg,total_toe,camber_left_deg,camber_left,camber_right_deg,camber_right\n'+recs.map((r,i)=>{const c=(v,w)=>v==null||isNaN(v)?',':Math.abs(v).toFixed(3)+','+w(v).trim();return[i+1,c(r.toeL,toeW),c(r.toeR,toeW),c(r.toeL+r.toeR,toeW),c(r.camL,camW),c(r.camR,camW)].join(',')}).join('\n');
   try{await navigator.clipboard.writeText(csv);msg('CSV copied.')}catch(e){msg('Copy was blocked by the browser.')}};
 
-const F=['dL','dCL','d1','d2','hL','lL','hR','lR','fov','up','avg','base','wheels','res','rot'];
+const F=['kL','kR','dL','dCL','d1','d2','hL','lL','hR','lR','fov','up','avg','base','wheels','res','rot'];
 for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&src.kind==='remote'){RM.send({t:'cfg',cfg:{[k]:el.tagName==='SELECT'?el.value:parseFloat(el.value)}});return}applyCfg(k,el.value)}}
 function applyCfg(k,v){const el=$('s_'+k);
-  if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0||((k==='d1'||k==='d2')&&v===0))){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
+  if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0||((k==='d1'||k==='d2'||k==='kL'||k==='kR')&&v===0))){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
   cfg[k]=v;el.value=v;save();buf=[];if(k==='wheels')held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
 function iceParse(t){t=(t||'').trim();if(!t)return[];try{const a=JSON.parse(t);if(Array.isArray(a))return a}catch(e){}
   let u=t.slice(t.indexOf('['),t.lastIndexOf(']')+1);if(!u)return null;if(!u.includes('"'))u=u.replace(/'/g,'"');
