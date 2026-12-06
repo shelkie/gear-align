@@ -2,6 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
+<meta name="build" content="2026-12-05.5">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -25,6 +26,11 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
 .top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.01em}
 .top h1 span{color:var(--cy)}
 .top p{margin:0;font-size:13px;color:var(--mut)}
+.upd{min-height:36px;padding:0 14px;border:1px solid var(--am);background:transparent;color:var(--am);border-radius:8px;cursor:pointer;font-weight:700}
+.upd[hidden]{display:none}
+.stale .wheel .num,.stale .wheel dd,.stale .total b{color:#5d6876}
+.stale .wheel h2::after,.stale .total span::before{content:'Held: tracking lost · ';color:var(--rd)}
+.stale .wheel h2::after{content:' · held'}
 .wrap{display:grid;gap:14px;padding:14px max(3vw,14px);max-width:1500px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
 @media (min-width:980px),(orientation:landscape) and (min-width:700px){.wrap{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}}
 .stage{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;display:flex;justify-content:center;align-items:center;min-height:260px;overflow:hidden}
@@ -64,7 +70,7 @@ button,select,input{font:inherit;font-size:15px;color:inherit}
 .link button{min-height:36px;padding:0 12px;border:1px solid var(--line);background:transparent;border-radius:8px;cursor:pointer;font-size:13px;margin-left:auto}
 .msg{margin:8px 0 0;font-size:13px;color:var(--mut);min-height:1.5em}
 </style>
-<header class="top"><h1>Main gear <span>alignment</span></h1><p>Camera behind the tail, looking forward · toe-in and top-out read positive</p></header>
+<header class="top"><h1>Main gear <span>alignment</span></h1><button id="upd" class="upd" hidden>New version available. Update</button><p>Camera behind the tail, looking forward · toe-in and top-out read positive · <span class="mono" id="ver"></span></p></header>
 <main class="wrap">
 <section aria-label="Camera">
   <div class="stage" id="stage"><canvas id="cv" width="1600" height="900"></canvas><p class="prompt" id="prompt"></p>
@@ -115,7 +121,7 @@ tfoot td{font-weight:700;border-bottom:0;color:var(--cy)}
 .empty{font-size:13px;color:var(--mut);margin:4px 0}
 .scroll{overflow-x:auto}
 </style>
-<section aria-label="Readout">
+<section aria-label="Readout" id="rd">
   <div class="wheels">
     <div class="wheel" id="wL"><h2>Left main</h2><div class="num" data-f="toe">—</div><span class="dir" data-f="dir">toe</span><span class="off" data-f="off"></span>
       <dl><dt>Camber</dt><dd data-f="cam">—</dd><dt>Distance</dt><dd data-f="rng">—</dd><dt>Noise 1σ</dt><dd data-f="sig">—</dd></dl></div>
@@ -281,8 +287,8 @@ document.addEventListener('visibilitychange',keepAwake);
 function stop(){if(wl){wl.release().catch(()=>{});wl=null}if(src&&src.stream)src.stream.getTracks().forEach(t=>t.stop());if(src&&src.url)URL.revokeObjectURL(src.url);if(src&&src.live)src.live.pause();src=null}
 function srcBtns(){$('bDemo').textContent=src&&src.kind==='demo'?'Exit demo':'Demo';$('bCam').textContent=src&&src.kind==='cam'?'Stop camera':'Camera'}
 // Stop the local source and go back to the QR screen (a sharing phone stops sharing too).
-function exitSource(){if(RM.role==='phone'){RM.leave();link.clear()}stop();tracks={};buf=[];assignIdx=-1;lastLost='';readout();prompt();srcBtns();msg('');idle()}
-function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};setTimeout(srcBtns,0);$('idle').hidden=true;$('stage').classList.remove('idling');tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
+function exitSource(){held=null;if(RM.role==='phone'){RM.leave();link.clear()}stop();tracks={};buf=[];assignIdx=-1;lastLost='';readout();prompt();srcBtns();msg('');idle()}
+function setSrc(kind,el,W,H,extra){src={kind,el,W,H,...extra};held=null;setTimeout(srcBtns,0);$('idle').hidden=true;$('stage').classList.remove('idling');tracks={};buf=[];assignIdx=-1;setPaused(false);view.z=1;view.cx=W/2;view.cy=H/2;zl();dirty=true;fit();prompt();keepAwake();if(src.live)orient(true);if(RM.role==='phone')sendStream();
   else if(kind!=='remote'&&kind!=='image'){const L=link.get();if(L&&L.role==='phone'&&L.code)setTimeout(()=>share(L.code),0)}}
 // Orientation: follow the camera's frame size as the phone turns, and optionally rotate the picture 90° (for rotation lock).
 function orient(force){if(!src||!src.live)return;const rw=src.live.videoWidth,rh=src.live.videoHeight;if(!rw||!rh)return;const rot=+cfg.rot||0;
@@ -296,7 +302,7 @@ function watchFrames(v){if('requestVideoFrameCallback' in v){const cb=()=>{fresh
 function fit(){const st=$('stage'),W=src?src.W:16,H=src?src.H:9,land=innerWidth>innerHeight,dpr=devicePixelRatio||1;let w=st.clientWidth;const maxH=innerHeight*(land?0.78:0.58);if(w*H/W>maxH)w=maxH*W/H;
   const h=w*H/W;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);redraw=true}
 addEventListener('resize',fit);
-function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';else{const L=AK().filter(k=>!tracks[k].ok);if(L.length)t=`Tracking interrupted (${L.join(', ')}). Readings are hidden until the targets reappear.`}$('prompt').textContent=t}
+function prompt(){if(src&&src.kind==='remote'){$('prompt').textContent=RM.state?RM.state.prompt:'';return}let t='';if(!src)t='';else if(assignIdx>=0)t=`Tap ${NAMES[AK()[assignIdx]]} (${assignIdx+1} of ${AK().length}). Pinch to zoom.`;else if(AK().some(k=>!tracks[k]))t='Tap “Assign targets” to pick the targets';else{const L=AK().filter(k=>!tracks[k].ok);if(L.length)t=`Tracking interrupted (${L.join(', ')}). Showing the last good readings, greyed, until they reappear.`}$('prompt').textContent=t}
 function setPaused(p){paused=p;$('bPause').setAttribute('aria-pressed',String(p));if(!src||src.kind==='remote')return;
   if(src.live){if(p){fz.width=src.W;fz.height=src.H;fzc.drawImage(src.feed||src.live,0,0,src.W,src.H);src.el=fz;if(src.kind==='video')src.live.pause()}else{src.el=src.feed||src.live;if(src.kind==='video')src.live.play()}}
   dirty=true;redraw=true}
@@ -318,7 +324,7 @@ $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='la
 $('bDemo').onclick=()=>{if(src&&src.kind==='demo'){exitSource();return}if(RM.role==='laptop'){RM.leave();link.clear()}stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
   for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*25/P[k][2],ok:true}}prompt();
   const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°. Uses its own exact lens and 300/600 mm L's.`)};
-$('bAssign').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'assign'});return}if(!src){msg('Choose a source first.');return}assignIdx=0;for(const k of AK())delete tracks[k];buf=[];if(src.kind!=='image')setPaused(true);prompt();msg('Frame frozen while you tap. Pinch or use + to zoom in for precise taps. It resumes after the last target.')};
+$('bAssign').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'assign'});return}held=null;if(!src){msg('Choose a source first.');return}assignIdx=0;for(const k of AK())delete tracks[k];buf=[];if(src.kind!=='image')setPaused(true);prompt();msg('Frame frozen while you tap. Pinch or use + to zoom in for precise taps. It resumes after the last target.')};
 $('bPause').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'pause'});return}setPaused(!paused)};
 
 // View: zoom and pan inside the camera picture only.
@@ -442,7 +448,10 @@ function draw(){const v=vr(),k=cv.width/v.w,dpr=devicePixelRatio||1;ctx.imageSmo
 const fmt=(v,d=2)=>v==null||isNaN(v)?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
 function stats(k){const a=buf.map(m=>m[k]),n=a.length,mean=a.reduce((s,v)=>s+v,0)/n,sd=n>1?Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/(n-1)):NaN;return{mean,sd}}
 function avgNow(){if(!buf.length||buf.length<minFrames())return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR'])if(buf[0][k]!==undefined)o[k]=stats(k);return o}
-function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
+let held=null;
+// What to show: live averages; or, while tracking is broken after a good run, the last good values marked as held.
+function dispA(){const live=avgNow();if(live){held=live;return{a:live,stale:false}}if(held&&src&&AK().every(k=>tracks[k]))return{a:held,stale:true};return{a:null,stale:false}}
+function readout(a,n=buf.length,stale){if(a===undefined){const d=dispA();a=d.a;stale=d.stale}$('rd').classList.toggle('stale',!!stale&&!!a);$('nAvg').textContent=n;
   for(const s of['L','R']){const w=$('w'+s),f=n=>w.querySelector(`[data-f=${n}]`);
     w.style.opacity=sides().includes(s)?'':'.4';
     if(!a||!a['toe'+s]){for(const n of['toe','cam','rng','sig'])f(n).textContent='—';f('dir').textContent='toe';f('off').textContent='';continue}
@@ -459,7 +468,7 @@ function readout(a=avgNow(),n=buf.length){$('nAvg').textContent=n;
     else{const roll=Math.atan2(u[0],-u[1])*180/Math.PI,pitch=Math.atan2(-u[2],-u[1])*180/Math.PI;tl=` Camera tilt: ${Math.abs(roll).toFixed(1)}° side to side, ${Math.abs(pitch).toFixed(1)}° ${pitch>=0?'nose-down':'nose-up'}.`;
       const lr=buf.length?buf[buf.length-1].legRoll:undefined;if(lr!==undefined&&Math.abs(lr-roll)>3)tl+=` <b>Tilt sensor and L verticals disagree by ${Math.abs(lr-roll).toFixed(1)}°</b>: check Picture rotation, or tell Claude.`}
     $('tiltS').textContent=u?'Sensor active.':''}
-  $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Readings hidden.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+rate+tl+cal+(wl?' Screen kept awake.':'');
+  $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Last good readings held.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+rate+tl+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote')$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
   pushState()}
 function glyph(a){const X=40,tl=a&&a.toeL?a.toeL.mean*X:0,tr=a&&a.toeR?a.toeR.mean*X:0,wh=(x,deg)=>`<g transform="rotate(${deg.toFixed(2)} ${x} 52)"><rect x="${x-9}" y="22" width="18" height="60" rx="4" fill="var(--ink)"/><path d="M${x} 12 l-6 9 h12z" fill="var(--cy)"/></g>`;
@@ -478,7 +487,7 @@ const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res','rot']
 for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&src.kind==='remote'){RM.send({t:'cfg',cfg:{[k]:el.tagName==='SELECT'?el.value:parseFloat(el.value)}});return}applyCfg(k,el.value)}}
 function applyCfg(k,v){const el=$('s_'+k);
   if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0)){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
-  cfg[k]=v;el.value=v;save();buf=[];dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
+  cfg[k]=v;el.value=v;save();buf=[];held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
@@ -579,7 +588,7 @@ function phoneRelayTick(){if(RM.role!=='phone'||RM.via!=='relay'||!RM.mq||!RM.mq
 let lastPush=0;
 function pushState(force){if(RM.role!=='phone'||!RM.linked())return;const now=performance.now();if(!force&&now-lastPush<150)return;lastPush=now;
   const tr={};for(const k in tracks){const t=tracks[k];tr[k]={x:t.x,y:t.y,r:t.r,ok:t.ok}}
-  RM.send({t:'state',W:src?src.W:0,H:src?src.H:0,tracks:tr,a:avgNow(),n:buf.length,paused,prompt:$('prompt').textContent,msg:$('msg').textContent,status:$('status').textContent,recs,cfg:{...cfg}})}
+  const D=dispA();RM.send({t:'state',W:src?src.W:0,H:src?src.H:0,tracks:tr,a:D.a,stale:D.stale,n:buf.length,paused,prompt:$('prompt').textContent,msg:$('msg').textContent,status:$('status').textContent,recs,cfg:{...cfg}})}
 function onCmd(m){if(!m||typeof m!=='object')return;
   if(m.t==='assign')$('bAssign').onclick();
   else if(m.t==='pause'){if(src)setPaused(!paused)}
@@ -587,6 +596,7 @@ function onCmd(m){if(!m||typeof m!=='object')return;
   else if(m.t==='rec')$('bRec').onclick();
   else if(m.t==='clr')$('bClr').onclick();
   else if(m.t==='cfg'&&m.cfg&&typeof m.cfg==='object'){for(const k of F)if(k in m.cfg&&m.cfg[k]!==cfg[k])applyCfg(k,m.cfg[k])}
+  else if(m.t==='reload'){freshReload();return}
   else if(m.t==='cal'&&+m.d>0){$('calD').value=+m.d;$('bCal').onclick()}
   setTimeout(()=>pushState(true),30)}
 function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
@@ -596,8 +606,14 @@ function onState(m){if(!m||m.t!=='state'||RM.role!=='laptop')return;RM.state=m;
   tracks=m.tracks&&typeof m.tracks==='object'?m.tracks:{};paused=!!m.paused;$('bPause').setAttribute('aria-pressed',String(paused));
   const rs=JSON.stringify(m.recs||[]);if(rs!==RM.lastRecs){RM.lastRecs=rs;recs=Array.isArray(m.recs)?m.recs:[];recTable()}
   if(typeof m.msg==='string'&&m.msg!==RM.lastMsg){RM.lastMsg=m.msg;msg(m.msg)}
-  prompt();readout(m.a,m.n|0)}
+  prompt();readout(m.a,m.n|0,!!m.stale)}
 
+const BUILD=(document.querySelector('meta[name=build]')||{}).content||'';$('ver').textContent='v'+BUILD;
+// Updates: GitHub Pages lets browsers cache the page for ~10 min, so fetch it fresh, compare the build, offer to update.
+function freshReload(){fetch(location.pathname,{cache:'reload'}).catch(()=>{}).finally(()=>location.reload())}
+async function checkUpdate(){if(!pageUsable())return;try{const t=await(await fetch(location.pathname,{cache:'no-store'})).text(),b=(/<meta name="build" content="([^"]+)"/.exec(t)||[])[1];if(b&&b!==BUILD)$('upd').hidden=false}catch(e){}}
+$('upd').onclick=()=>{if(RM.role==='laptop'&&RM.linked()){RM.send({t:'reload'});msg('Updating the phone and this screen…');setTimeout(freshReload,600)}else freshReload()};
+setTimeout(checkUpdate,3000);setInterval(checkUpdate,60000);
 recTable();fit();readout();requestAnimationFrame(loop);
 {const pm=/^#pair-([A-Z0-9]{8})$/.exec(location.hash);if(pm){link.set({role:'phone',code:pm[1],src:'cam'});try{history.replaceState(null,'',location.pathname)}catch(e){}}}
 {const L=link.get();if(L&&/^[A-Z0-9]{8}$/.test(L.code||'')){
