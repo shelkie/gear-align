@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-05.6">
+<meta name="build" content="2026-12-05.7">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -154,6 +154,10 @@ summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weig
 <div class="more">
 <details id="setD" class="sheet"><summary>Settings</summary>
   <div class="form">
+    <label>L target dots: diameter (mm)<input type="number" step="0.1" id="s_dL"></label>
+    <label>Centreline dots: diameter (mm)<input type="number" step="0.1" id="s_dCL"></label>
+    <label>Forward dot: taped distance from lens (mm, 0 = from its size)<input type="number" step="1" min="0" id="s_d1"></label>
+    <label>Aft dot: taped distance from lens (mm, 0 = from its size)<input type="number" step="1" min="0" id="s_d2"></label>
     <label>Left L: corner to top target (mm)<input type="number" step="0.1" id="s_hL"></label>
     <label>Left L: corner to long-leg target (mm)<input type="number" step="0.1" id="s_lL"></label>
     <label>Right L: corner to top target (mm)<input type="number" step="0.1" id="s_hR"></label>
@@ -171,7 +175,8 @@ summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weig
 </details>
 <details class="sheet"><summary>Setup notes</summary>
   <ol class="help">
-    <li>Mount the phone on the centreline behind the tail, landscape, both L's and the nose dot in frame. Either turn rotation lock off so the page turns with the phone, or leave it on and set Picture rotation in Settings until the floor is at the bottom of the picture. Lens calibration is kept separately for portrait and landscape.</li>
+    <li>Centreline: put two dots on the airplane's centreline, one well forward (near the nose) and one aft, both in view and clear of the L's. Use the 100 mm dots: the app judges each one's distance from its size. You can enter taped distances in Settings instead; within 5 cm is plenty. The camera needn't be on the centreline. The status line shows how far off it is, and nearer is better.</li>
+    <li>Mount the phone behind the tail, landscape, both L's and the nose dot in frame. Either turn rotation lock off so the page turns with the phone, or leave it on and set Picture rotation in Settings until the floor is at the bottom of the picture. Lens calibration is kept separately for portrait and landscape.</li>
     <li>Targets: solid black circles about 50 mm across on white tabs at least 90 mm square, each tab facing the camera. A circle lying flat in the wheel plane is seen almost edge-on and will track badly.</li>
     <li>Seat each L on the rotor face or wheel flange: one leg vertical, one leg fore-aft, as long as you can make it. The long leg sets toe precision.</li>
     <li>Tap <em>Assign targets</em>, then tap each target in the order shown. Pinch, scroll or use + to zoom the camera view and drag to pan, so taps land precisely. Tracking then follows the targets frame to frame.</li>
@@ -209,17 +214,28 @@ function solveL(rC,rV,rF,h,l,away){
   if(!(x[0]>0&&x[1]>0&&x[2]>0))return null;
   return{C:mul(rC,x[0]),V:mul(rV,x[1]),F:mul(rF,x[2])};
 }
+// Centreline: each of the two dots is placed along its ray at its taped distance, or at the distance its size implies
+// (known diameter). Errors there barely matter when the camera is near the centreline, because both dots lie almost
+// straight ahead.
+// Size bias: blur and edge effects make every dot look larger or smaller by about the same number of pixels. The L
+// targets sit at distances known from the L geometry, so their apparent size measures that bias, which is removed
+// from the centreline dots before their size gives a distance.
+function sizeBias(px,cam,o,S){const b=[];for(const s in S)for(const e of['C','V','F']){const P=S[s][e],rr=px[s+e]&&px[s+e][2];if(P&&rr>0&&P[2]>0)b.push(rr-cam.f*(o.dL/2)/P[2])}
+  if(!b.length)return 0;b.sort((x,y)=>x-y);return b[b.length>>1]}
+function clPoints(px,r,cam,o,bias){const P={};for(const k of['N1','N2']){const tape=o['d'+k.slice(1)];const s=tape>0?tape:cam.f*(o.dCL/2)/Math.max((px[k][2]||0)-bias,0.5)/r[k][2];P[k]=mul(r[k],s)}return P}
 function measure(px,cam,o){
   const r={};for(const k in px)r[k]=ray(px[k],cam);
-  const away=o.leg!=='aft',camUp=[0,-1,0],fix=(v,ref)=>dot(v,ref)<0?mul(v,-1):v,S={};
-  for(const s of o.sides||['L','R']){const q=solveL(r[s+'C'],r[s+'V'],r[s+'F'],o['h'+s],o['l'+s],away);if(!q)return null;
-    S[s]={C:q.C,v:fix(unit(sub(q.V,q.C)),camUp),d:fix(unit(sub(q.F,q.C)),r.N)}}
+  const away=o.leg!=='aft',camUp=[0,-1,0],fix=(v,ref)=>dot(v,ref)<0?mul(v,-1):v,S={},Q={};
+  for(const s of o.sides||['L','R']){const q=solveL(r[s+'C'],r[s+'V'],r[s+'F'],o['h'+s],o['l'+s],away);if(!q)return null;Q[s]=q}
+  const bias=sizeBias(px,cam,o,Q),CL=clPoints(px,r,cam,o,bias),cl=unit(sub(CL.N1,CL.N2));
+  for(const s in Q){const q=Q[s];S[s]={C:q.C,v:fix(unit(sub(q.V,q.C)),camUp),d:fix(unit(sub(q.F,q.C)),cl)}}
   const up=o.upVec?unit(o.upVec):o.up==='legs'&&S.L&&S.R?unit(add(S.L.v,S.R.v)):camUp;
-  const fwd=unit(sub(r.N,mul(up,dot(r.N,up)))),right=unit(cross(fwd,up));
+  const fwd=unit(sub(cl,mul(up,dot(cl,up)))),right=unit(cross(fwd,up));
   const yaw=d=>Math.atan2(dot(d,right),dot(d,fwd))*D,tilt=v=>Math.atan2(dot(v,right),dot(v,up))*D,out={};
   if(S.L){out.toeL=yaw(S.L.d);out.camL=-tilt(S.L.v);out.rngL=len(S.L.C)/1000}
   if(S.R){out.toeR=-yaw(S.R.d);out.camR=tilt(S.R.v);out.rngR=len(S.R.C)/1000}
   if(S.L&&S.R){const a=unit(add(S.L.v,S.R.v));out.legRoll=Math.atan2(a[0],-a[1])*D}
+  out.camOff=-dot(CL.N2,right)/1000;out.sizeBias=bias;out.dN1=len(CL.N1)/1000;out.dN2=len(CL.N2)/1000;
   return out;
 }
 // Image side. get(x0,y0,w,h) returns a Float32Array of grey levels.
@@ -234,7 +250,7 @@ function centroid(W,blob){const{g,w,h,x0,y0,mn,mx}=W;let sx=0,sy=0;for(const i o
   const cx=sx/blob.n,cy=sy/blob.n,r=Math.sqrt(blob.n/Math.PI),R=r+2.5,span=mx-mn;let sw=0;sx=0;sy=0;
   for(let y=Math.max(0,Math.floor(cy-R));y<=Math.min(h-1,Math.ceil(cy+R));y++)for(let x=Math.max(0,Math.floor(cx-R));x<=Math.min(w-1,Math.ceil(cx+R));x++){
     if((x-cx)**2+(y-cy)**2>R*R)continue;let t=((mx-g[y*w+x])/span-0.2)/0.6;if(t<=0)continue;if(t>1)t=1;sw+=t;sx+=t*x;sy+=t*y}
-  return{x:x0+sx/sw+0.5,y:y0+sy/sw+0.5,r}}
+  return{x:x0+sx/sw+0.5,y:y0+sy/sw+0.5,r:sw>0?Math.sqrt(sw/Math.PI):r}}
 function refine(get,x,y,r,Wd,Ht){const W=grab(get,x,y,Math.max(12,Math.round(r*1.8+6)),Wd,Ht);if(!W||W.mx-W.mn<25)return null;
   const T=(W.mn+W.mx)/2,cx=x-W.x0,cy=y-W.y0;let best=-1,bd=1e18;
   for(let i=0;i<W.g.length;i++)if(W.g[i]<T){const dd=(i%W.w+.5-cx)**2+(((i/W.w)|0)+.5-cy)**2;if(dd<bd){bd=dd;best=i}}
@@ -264,14 +280,14 @@ const cv=$('cv'),ctx=cv.getContext('2d');
 const sc=document.createElement('canvas'),sctx=sc.getContext('2d',{willReadFrequently:true});
 const fz=document.createElement('canvas'),fzc=fz.getContext('2d');
 const rcv=document.createElement('canvas'),rcvx=rcv.getContext('2d');
-const KEYS=['N','LC','LV','LF','RC','RV','RF'];
-const NAMES={N:'the nose centreline dot',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
-const DEF={hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
+const KEYS=['N1','N2','LC','LV','LF','RC','RV','RF'];
+const NAMES={N1:'the FORWARD centreline dot',N2:'the AFT centreline dot (nearer the camera)',LC:'LEFT L: corner target',LV:'LEFT L: top of vertical leg',LF:'LEFT L: end of long leg',RC:'RIGHT L: corner target',RV:'RIGHT L: top of vertical leg',RF:'RIGHT L: end of long leg'};
+const DEF={dL:50,dCL:100,d1:0,d2:0,hL:300,lL:600,hR:300,lR:600,leg:'fwd',fov:68,up:'sensor',avg:60,base:12,wheels:'both',res:'4k',rot:'0'};
 const RES={'4k':[3840,2160,30],'1080':[1920,1080,60]};
 const cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('gearAlignCfg')||'{}'))}catch(e){}
-const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
+const sides=()=>cfg.wheels==='L'?['L']:cfg.wheels==='R'?['R']:['L','R'],AK=()=>['N1','N2',...sides().flatMap(s=>[s+'C',s+'V',s+'F'])];
 const save=()=>{try{localStorage.setItem('gearAlignCfg',JSON.stringify(cfg))}catch(e){}};
-const DEMO={W:3840,H:2160,fov:68,h:300,l:600,truth:{toeL:-0.15,toeR:-0.10,camL:0.60,camR:0.90}};
+const DEMO={W:3840,H:2160,fov:68,h:300,l:600,off:200,truth:{toeL:-0.15,toeR:-0.10,camL:0.60,camR:0.90}};
 DEMO.f=(DEMO.W/2)/Math.tan(DEMO.fov*Math.PI/360);
 const dc=document.createElement('canvas');dc.width=DEMO.W;dc.height=DEMO.H;const dctx=dc.getContext('2d');
 let src=null,tracks={},assignIdx=-1,paused=false,dirty=false,fresh=false,redraw=false,buf=[],recs=[],nproc=0,fps=0,tfps=performance.now(),tro=0;
@@ -322,8 +338,8 @@ $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;if(RM.role==='la
   else{const im=new Image();im.onload=()=>{setSrc('image',im,im.naturalWidth,im.naturalHeight,{url});msg(`Photo ${im.naturalWidth}×${im.naturalHeight}. Set the field of view for photo mode in Settings.`)};im.src=url}
   e.target.value=''};
 $('bDemo').onclick=()=>{if(src&&src.kind==='demo'){exitSource();return}if(RM.role==='laptop'){RM.leave();link.clear()}stop();renderDemo();setSrc('demo',dc,DEMO.W,DEMO.H,{});const P=demoPts();
-  for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*25/P[k][2],ok:true}}prompt();
-  const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°. Uses its own exact lens and 300/600 mm L's.`)};
+  for(const k of KEYS){const p=proj(P[k]);tracks[k]={x:p[0],y:p[1],r:DEMO.f*(k[0]==='N'?50:25)/P[k][2],ok:true}}prompt();
+  const t=DEMO.truth;msg(`Demo: a synthetic scene with known alignment. Truth: left toe ${t.toeL}°, right toe ${t.toeR}° (both toe-out), camber left ${t.camL}°, right ${t.camR}°; camera ${DEMO.off} mm left of the centreline. Uses its own exact lens and 300/600 mm L's.`)};
 $('bAssign').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'assign'});return}held=null;if(!src){msg('Choose a source first.');return}assignIdx=0;for(const k of AK())delete tracks[k];buf=[];if(src.kind!=='image')setPaused(true);prompt();msg('Frame frozen while you tap. Pinch or use + to zoom in for precise taps. It resumes after the last target.')};
 $('bPause').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'pause'});return}setPaused(!paused)};
 
@@ -360,8 +376,8 @@ function tapAt(x,y,s){if(!src||assignIdx<0)return;
   dirty=true;redraw=true;prompt()}
 
 // Demo scene: camera at origin, x right, y down, z forward, millimetres.
-function demoPts(){const T=DEMO.truth,rd=Math.PI/180,P={N:[0,650,7600]};
-  for(const s of['L','R']){const k=s==='L'?-1:1,toe=T['toe'+s]*rd,cam=T['cam'+s]*rd,C=[k*1150,850,4600];
+function demoPts(){const T=DEMO.truth,rd=Math.PI/180,X=DEMO.off,P={N1:[X,650,7600],N2:[X,820,3000]};
+  for(const s of['L','R']){const k=s==='L'?-1:1,toe=T['toe'+s]*rd,cam=T['cam'+s]*rd,C=[X+k*1150,850,4600];
     const d=[-k*Math.sin(toe),0,Math.cos(toe)],v=[k*Math.sin(cam),-Math.cos(cam),0];
     P[s+'C']=C;P[s+'V']=Core.add(C,Core.mul(v,DEMO.h));P[s+'F']=Core.add(C,Core.mul(d,DEMO.l))}return P}
 const proj=p=>[DEMO.W/2+DEMO.f*p[0]/p[2],DEMO.H/2+DEMO.f*p[1]/p[2]];
@@ -370,14 +386,14 @@ function renderDemo(){const{W,H}=DEMO,c=dctx,P=demoPts(),j=()=>(Math.random()-.5
   for(const k of[-1,1]){c.fillStyle='#1c1d20';c.beginPath();[[4250,520],[4950,520],[4950,1100],[4250,1100]].forEach(([z,y],i)=>{const p=proj([k*1240,y,z]);i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])});c.fill()}
   c.strokeStyle='#bfc3c9';c.lineCap='round';
   for(const s of['L','R']){c.lineWidth=DEMO.f*25/4600;for(const e of['V','F']){const a=proj(P[s+'C']),b=proj(P[s+e]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}}
-  const n=proj(P.N);c.lineWidth=2;c.beginPath();c.moveTo(n[0],0);c.lineTo(n[0],n[1]);c.stroke();
+
   const sh=window.__shift||[0,0];
-  for(const k of Object.keys(P).sort((a,b)=>P[b][2]-P[a][2])){const p0=proj(P[k]),p=[p0[0]+sh[0],p0[1]+sh[1]],z=P[k][2],t=DEMO.f*45/z,r=DEMO.f*25/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
+  for(const k of Object.keys(P).sort((a,b)=>P[b][2]-P[a][2])){const p0=proj(P[k]),p=[p0[0]+sh[0],p0[1]+sh[1]],z=P[k][2],t=DEMO.f*(k[0]==='N'?80:45)/z,r=DEMO.f*(k[0]==='N'?50:25)/z,x=p[0]+jx+j()*.5,y=p[1]+jy+j()*.5;
     c.fillStyle='#f4f4f2';c.fillRect(x-t,y-t,2*t,2*t);c.fillStyle='#111';c.beginPath();c.arc(x,y,r,0,7);c.fill()}
   if(window.__occ){const o=window.__occ;c.fillStyle='#2a2c30';c.fillRect(o[0],o[1],o[2],o[3])}}
 
 function camP(){if(src.kind==='demo')return{f:DEMO.f,cx:DEMO.W/2,cy:DEMO.H/2};const fov=(cfg.fovBy&&cfg.fovBy[calKey()])||cfg.fov;return{f:(src.W/2)/Math.tan(fov*Math.PI/360),cx:src.W/2,cy:src.H/2}}
-function optsFor(){return src.kind==='demo'?{...cfg,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
+function optsFor(){return src.kind==='demo'?{...cfg,dL:50,dCL:100,d1:0,d2:0,hL:DEMO.h,hR:DEMO.h,lL:DEMO.l,lR:DEMO.l,leg:'fwd'}:cfg}
 
 // Phone tilt sensor: gravity in device axes, turned into the picture's axes (screen rotation, then Picture rotation).
 const tilt={g:null,t:0,on:false};
@@ -430,7 +446,7 @@ function process(){nproc++;
   if(assignIdx<0)track();
   const allOk=assignIdx<0&&AK().every(k=>tracks[k]&&tracks[k].ok);if(!allOk&&src.kind!=='image')buf=[];
   const lostNow=AK().filter(k=>tracks[k]&&!tracks[k].ok).join(',');if(lostNow!==lastLost){lastLost=lostNow;prompt()}
-  let m=null;if(allOk){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];m=Core.measure(px,camP(),{...optsFor(),sides:sides(),upVec:wantTilt()?sensorUp():null})}
+  let m=null;if(allOk){const px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y,tracks[k].r];m=Core.measure(px,camP(),{...optsFor(),sides:sides(),upVec:wantTilt()?sensorUp():null})}
   if(m){if(src.kind==='image')buf=[m];else{buf.push(m);while(buf.length>cfg.avg)buf.shift()}}
   const now=performance.now();if(now-tfps>=1000){fps=Math.round(nproc*1000/(now-tfps));nproc=0;tfps=now}
   if(now-tro>120||src.kind==='image'){tro=now;readout()}}
@@ -439,7 +455,7 @@ function draw(){const v=vr(),k=cv.width/v.w,dpr=devicePixelRatio||1;ctx.imageSmo
   if(eW&&eH){const ex=eW/src.W,ey=eH/src.H;ctx.drawImage(src.el,v.x*ex,v.y*ey,v.w*ex,v.h*ey,0,0,cv.width,cv.height)}
   else{ctx.fillStyle='#0d0f14';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='#9aa3b8';ctx.font=`${Math.round(14*dpr)}px Inter,system-ui,sans-serif`;ctx.fillText('Waiting for the picture from the phone…',16*dpr,cv.height/2)}
   const P=(x,y)=>[(x-v.x)*k,(y-v.y)*k],lw=2*dpr,T=tracks;ctx.lineWidth=lw;ctx.font=`600 ${Math.round(12*dpr)}px Inter,system-ui,sans-serif`;
-  if(T.N){const a=P(src.W/2,src.H),b=P(T.N.x,T.N.y);ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#e35bff';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([])}
+  if(T.N1&&T.N2){const dx=T.N1.x-T.N2.x,dy=T.N1.y-T.N2.y,L=Math.hypot(dx,dy)||1,e=src.W+src.H,a=P(T.N2.x-dx/L*e,T.N2.y-dy/L*e),b=P(T.N1.x+dx/L*e,T.N1.y+dy/L*e);ctx.setLineDash([lw*4,lw*3]);ctx.strokeStyle='#e35bff';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([])}
   ctx.strokeStyle='#38d9ff';for(const s of sides())for(const e of['V','F']){const a=T[s+'C'],b=T[s+e];if(a&&b){const p=P(a.x,a.y),q=P(b.x,b.y);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
   for(const key of AK()){const t=T[key];if(!t)continue;const p=P(t.x,t.y),r=t.r*k+lw*2;ctx.strokeStyle=t.ok?'#45e08a':'#ff5d52';ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.stroke();
     if(view.z>3){ctx.beginPath();ctx.moveTo(p[0]-4*dpr,p[1]);ctx.lineTo(p[0]+4*dpr,p[1]);ctx.moveTo(p[0],p[1]-4*dpr);ctx.lineTo(p[0],p[1]+4*dpr);ctx.stroke()}
@@ -447,7 +463,7 @@ function draw(){const v=vr(),k=cv.width/v.w,dpr=devicePixelRatio||1;ctx.imageSmo
 
 const fmt=(v,d=2)=>v==null||isNaN(v)?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
 function stats(k){const a=buf.map(m=>m[k]),n=a.length,mean=a.reduce((s,v)=>s+v,0)/n,sd=n>1?Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/(n-1)):NaN;return{mean,sd}}
-function avgNow(){if(!buf.length||buf.length<minFrames())return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR'])if(buf[0][k]!==undefined)o[k]=stats(k);return o}
+function avgNow(){if(!buf.length||buf.length<minFrames())return null;const o={};for(const k of['toeL','toeR','camL','camR','rngL','rngR','camOff'])if(buf[0][k]!==undefined)o[k]=stats(k);return o}
 let held=null;
 // What to show: live averages; or, while tracking is broken after a good run, the last good values marked as held.
 function dispA(){const live=avgNow();if(live){held=live;return{a:live,stale:false}}if(held&&src&&AK().every(k=>tracks[k]))return{a:held,stale:true};return{a:null,stale:false}}
@@ -464,11 +480,12 @@ function readout(a,n=buf.length,stale){if(a===undefined){const d=dispA();a=d.a;s
   const lost=src?AK().filter(k=>tracks[k]&&!tracks[k].ok):[];
   const cal=src&&src.kind!=='demo'&&!(cfg.fovBy&&cfg.fovBy[calKey()])&&cfg.calKey!==calKey()?` <b>Lens not calibrated for ${calKey()}</b>: toe can be off by tenths of a degree until you do (Settings).`:'';
   const rate=src&&src.kind!=='image'&&!paused?` ${fps} fps.`:'';
+  const co=a&&a.camOff?` Camera ${Math.abs(a.camOff.mean*100).toFixed(1)} cm ${a.camOff.mean>=0?'right':'left'} of the centreline.`:'';
   let tl='';if(src&&wantTilt()){const u=sensorUp();if(!u)tl=' <b>Tilt sensor not active</b>: tap the picture or “Enable tilt sensor” in Settings. Using the camera as level meanwhile.';
     else{const roll=Math.atan2(u[0],-u[1])*180/Math.PI,pitch=Math.atan2(-u[2],-u[1])*180/Math.PI;tl=` Camera tilt: ${Math.abs(roll).toFixed(1)}° side to side, ${Math.abs(pitch).toFixed(1)}° ${pitch>=0?'nose-down':'nose-up'}.`;
       const lr=buf.length?buf[buf.length-1].legRoll:undefined;if(lr!==undefined&&Math.abs(lr-roll)>3)tl+=` <b>Tilt sensor and L verticals disagree by ${Math.abs(lr-roll).toFixed(1)}°</b>: check Picture rotation, or tell Claude.`}
     $('tiltS').textContent=u?'Sensor active.':''}
-  $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Last good readings held.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+rate+tl+cal+(wl?' Screen kept awake.':'');
+  $('status').innerHTML=(!src?'':lost.length?`<b>Waiting for ${lost.join(', ')} to reappear.</b> Last good readings held.`:AK().every(k=>tracks[k])?(buf.length<minFrames()?`All ${AK().length} targets tracked. Averaging…`:`All ${AK().length} targets tracked.`):'')+co+rate+tl+cal+(wl?' Screen kept awake.':'');
   if(src&&src.kind==='remote'){$('status').textContent=(RM.state?RM.state.status:'')+(RM.linked()?'':' Phone disconnected.');
     const pb=RM.state&&RM.state.build;if(RM.state&&pb!==BUILD){const w=document.createElement('b');w.textContent=pb?` The phone runs v${pb}, this screen v${BUILD}: press Update to bring both up to date.`:` The phone runs an older version. Reload the page on the phone (or scan the QR code again).`;$('status').prepend(w);if(pb)$('upd').hidden=false}}
   pushState()}
@@ -484,15 +501,15 @@ $('bClr').onclick=()=>{if(src&&src.kind==='remote'){RM.send({t:'clr'});return}re
 $('bCopy').onclick=async()=>{if(!recs.length){msg('No positions recorded.');return}const csv='position,toe_left_deg,toe_right_deg,total_toe_deg,camber_left_deg,camber_right_deg\n'+recs.map((r,i)=>[i+1,r.toeL,r.toeR,r.toeL+r.toeR,r.camL,r.camR].map((v,j)=>j?(v==null||isNaN(v)?'':v.toFixed(3)):v).join(',')).join('\n');
   try{await navigator.clipboard.writeText(csv);msg('CSV copied.')}catch(e){msg('Copy was blocked by the browser.')}};
 
-const F=['hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res','rot'];
+const F=['dL','dCL','d1','d2','hL','lL','hR','lR','leg','fov','up','avg','base','wheels','res','rot'];
 for(const k of F){const el=$('s_'+k);el.value=cfg[k];el.onchange=()=>{if(src&&src.kind==='remote'){RM.send({t:'cfg',cfg:{[k]:el.tagName==='SELECT'?el.value:parseFloat(el.value)}});return}applyCfg(k,el.value)}}
 function applyCfg(k,v){const el=$('s_'+k);
-  if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0)){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
+  if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===v)){el.value=cfg[k];return}}else{v=parseFloat(v);if(!(v>0||((k==='d1'||k==='d2')&&v===0))){el.value=cfg[k];return}if(k==='avg')v=Math.min(600,Math.round(v))}
   cfg[k]=v;el.value=v;save();buf=[];held=null;dirty=true;if(k==='wheels'){assignIdx=-1;prompt();readout()}if(k==='res'&&src&&src.kind==='cam')startCam();if(k==='rot'&&src&&src.live)orient(true);if(k==='up'&&v==='sensor')enableTilt()}
 const calKey=()=>src?`${src.kind==='image'?'photo':'video'} ${src.W}×${src.H}`:'';
 $('bCal').onclick=()=>{const d=parseFloat($('calD').value);if(!(d>0)){msg('Enter the taped distance in mm.');return}if(src&&src.kind==='remote'){RM.send({t:'cal',d});return}
   if(!src||src.kind==='demo'||!AK().every(k=>tracks[k]&&tracks[k].ok)){msg('Calibrate on a real scene with all targets tracked.');return}
-  const sd=sides()[0],px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y];let f=camP().f;
+  const sd=sides()[0],px={};for(const k of AK())px[k]=[tracks[k].x,tracks[k].y,tracks[k].r];let f=camP().f;
   for(let i=0;i<6;i++){const m=Core.measure(px,{f,cx:src.W/2,cy:src.H/2},{...cfg,sides:sides()});if(!m){msg('Could not solve the L. Check the L dimensions.');return}f*=(d/1000)/m['rng'+sd]}
   cfg.fov=+(2*Math.atan((src.W/2)/f)*180/Math.PI).toFixed(3);cfg.calKey=calKey();cfg.fovBy={...(cfg.fovBy||{}),[calKey()]:cfg.fov};$('s_fov').value=cfg.fov;save();buf=[];dirty=true;msg(`Field of view set to ${cfg.fov}° for ${cfg.calKey}.`)};
 
