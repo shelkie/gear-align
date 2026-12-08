@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Main Gear Alignment</title>
-<meta name="build" content="2026-12-06.8">
+<meta name="build" content="2026-12-08.1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -652,7 +652,13 @@ async function connectTo(c){const saved=link.get(),via=saved&&saved.role==='lapt
   RM.peer.on('call',call=>{call.answer();RM.call=call;call.on('stream',st=>{rv.srcObject=st;rv.play().catch(()=>{})})});
   RM.peer.on('error',e=>{if(e.type==='peer-unavailable'){rmsg('The phone isn’t sharing yet. Retrying every few seconds…');again(5000)}else rmsg('Connection problem: '+(e.type||e))})}
 function outStream(){if(!src)return null;try{if(src.live&&src.rot&&rcv.captureStream)return rcv.captureStream(30)}catch(e){}if(src.stream)return src.stream;try{if(src.kind==='demo'&&dc.captureStream)return dc.captureStream(30);if(src.live&&src.live.captureStream)return src.live.captureStream()}catch(e){}return null}
-function sendStream(){if(RM.role!=='phone'||RM.via!=='p2p'||!RM.conn||!RM.conn.open)return;try{RM.call&&RM.call.close()}catch(e){}RM.call=null;const st=outStream();if(st)RM.call=RM.peer.call(RM.conn.peer,st)}
+function sendStream(){if(RM.role!=='phone'||RM.via!=='p2p'||!RM.conn||!RM.conn.open)return;try{RM.call&&RM.call.close()}catch(e){}RM.call=null;const st=outStream();if(st){RM.call=RM.peer.call(RM.conn.peer,st);capVideo(RM.call)}}
+// The laptop only monitors (the phone measures at full resolution), so keep the relayed video small: at most 1280 px
+// wide, 20 frames a second and about 0.7 Mbit/s. Keeps TURN usage to roughly 0.3 GB an hour.
+function capVideo(call){const t0=Date.now();const iv=setInterval(async()=>{if(Date.now()-t0>20000){clearInterval(iv);return}
+  const pc=call&&call.peerConnection;if(!pc)return;const snd=pc.getSenders().find(x=>x.track&&x.track.kind==='video');if(!snd)return;
+  try{const p=snd.getParameters();if(!p.encodings||!p.encodings.length)return;const w=(snd.track.getSettings&&snd.track.getSettings().width)||1920;
+    p.encodings[0].maxBitrate=700000;p.encodings[0].maxFramerate=20;p.encodings[0].scaleResolutionDownBy=Math.max(1,w/1280);await snd.setParameters(p);clearInterval(iv)}catch(e){}},500)}
 // Relay fallback: state and commands as JSON, the picture as small JPEG frames, through a public MQTT broker.
 async function startRelayLaptop(){if(RM.role!=='laptop'||RM.via==='relay')return;link.set({role:'laptop',code:RM.code,via:'relay'});rmsg('Direct link failed. Switching to the relay…');
   try{RM.conn&&RM.conn.close()}catch(e){}RM.via='relay';
